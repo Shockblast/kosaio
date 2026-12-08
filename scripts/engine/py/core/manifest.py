@@ -97,9 +97,24 @@ class ManifestParser:
 
     @staticmethod
     def parse_port_makefile(path: Path) -> Optional[Manifest]:
+        """Parse per-port metadata.
+
+        Supports both layouts:
+        - Legacy: ``<port>/Makefile`` with bare vars (``SHORT_DESC``, ``PORTVERSION``...)
+        - Current (kos-ports NG, post cb80771): ``<port>/recipe.mk`` with
+          prefixed vars (``<port>_SHORT_DESC``, ``<port>_PORTVERSION``,
+          ``<port>_DEPENDENCIES``, ``<port>_GIT_REPO``...).
+        """
         try:
+            if path.name == "recipe.mk":
+                return ManifestParser.parse_port_recipe(path)
             content = path.read_text(encoding='utf-8', errors='ignore')
             lib_name = path.parent.name
+
+            # Auto-detect: a legacy-named path whose content is already
+            # prefixed (transitional checkouts) -> delegate to recipe parser.
+            if re.search(rf'^{re.escape(lib_name)}_SHORT_DESC\s*=', content, re.MULTILINE):
+                return ManifestParser.parse_port_recipe(path)
 
             # Extract info
             short_desc = "No description"
@@ -113,12 +128,12 @@ class ManifestParser:
             match_ver = re.search(r'^PORTVERSION\s*=\s*(.*)$', content, re.MULTILINE)
             if match_ver:
                 version = match_ver.group(1).strip()
-            
+
             repo = ""
             match_repo = re.search(r'^GIT_REPOSITORY\s*=\s*(.*)$', content, re.MULTILINE)
             if match_repo:
                 repo = match_repo.group(1).strip()
-            
+
             branch = ""
             match_branch = re.search(r'^GIT_BRANCH\s*=\s*(.*)$', content, re.MULTILINE)
             if match_branch:
@@ -142,17 +157,77 @@ class ManifestParser:
             return None
 
     @staticmethod
-    def get_port_dependencies(lib_name: str) -> List[str]:
-        makefile = cfg.kos_ports_dir / lib_name / "Makefile"
-        if not makefile.exists():
-            return []
+    def parse_port_recipe(path: Path) -> Optional[Manifest]:
+        """Parse a kos-ports NG ``recipe.mk`` file.
 
+        Variables are prefixed with the port directory name, e.g.
+        ``libpng_SHORT_DESC``, ``libpng_PORTVERSION``, ``libpng_DEPENDENCIES``,
+        ``libpng_GIT_REPO``. Directory names may contain spaces (``mbedtls``),
+        so the prefix is regex-escaped.
+        """
         try:
-            content = makefile.read_text(encoding='utf-8', errors='ignore')
-            match = re.search(r'^DEPENDENCIES\s*=\s*(.*)$', content, re.MULTILINE)
-            if match:
-                return match.group(1).split('#')[0].split()
+            content = path.read_text(encoding='utf-8', errors='ignore')
+            lib_name = path.parent.name
+            prefix = re.escape(lib_name)
+
+            def _field(*names: str) -> str:
+                for name in names:
+                    match = re.search(rf'^{prefix}_{re.escape(name)}\s*=\s*(.*)$', content, re.MULTILINE)
+                    if match:
+                        # Strip inline comments and continuation backslashes
+                        value = match.group(1).split('#')[0].strip().rstrip('\\').strip()
+                        return value
+                return ""
+
+            short_desc = _field("SHORT_DESC") or "No description"
+            short_desc = short_desc.replace('|', ' ')
+            version = _field("PORTVERSION") or "unknown"
+            # NG uses GIT_REPO; legacy used GIT_REPOSITORY
+            repo = _field("GIT_REPO", "GIT_REPOSITORY")
+            branch = _field("GIT_BRANCH")
+            git_hash = _field("GIT_HASH")
+            download_url = _field("DOWNLOAD_URL")
+            port_build = _field("PORT_BUILD")
+
+            m = Manifest(
+                lib_name,
+                lib_name,
+                short_desc,
+                "port,library",
+                "port",
+                str(path)
+            )
+            m.version = version
+            m.repo = repo
+            m.branch = branch
+            m.git_hash = git_hash
+            m.download_url = download_url
+            m.port_build = port_build
+
+            return m
         except Exception:
-            pass
+            return None
+
+    @staticmethod
+    def get_port_dependencies(lib_name: str) -> List[str]:
+        # NG layout first (recipe.mk with <port>_DEPENDENCIES), legacy fallback.
+        for fname in ("recipe.mk", "Makefile"):
+            makefile = cfg.kos_ports_dir / lib_name / fname
+            if not makefile.exists():
+                continue
+
+            try:
+                content = makefile.read_text(encoding='utf-8', errors='ignore')
+                if fname == "recipe.mk":
+                    match = re.search(
+                        rf'^{re.escape(lib_name)}_DEPENDENCIES\s*=\s*(.*)$',
+                        content, re.MULTILINE)
+                else:
+                    match = re.search(r'^DEPENDENCIES\s*=\s*(.*)$', content, re.MULTILINE)
+                if match:
+                    return match.group(1).split('#')[0].split()
+                return []
+            except Exception:
+                pass
         return []
 

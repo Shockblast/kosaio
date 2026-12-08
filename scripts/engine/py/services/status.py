@@ -206,13 +206,24 @@ class StatusService:
             h_ports_dir = cfg.get_tool_dir("kos-ports", force_mode="1")
             c_ports_dir = cfg.get_tool_dir("kos-ports", force_mode="0")
 
-            h_source = (h_ports_dir / item_id / "dist").exists()
-            h_inst_dir = (h_ports_dir / item_id / "inst").exists()
-            c_source = (c_ports_dir / item_id / "dist").exists()
-            c_inst_dir = (c_ports_dir / item_id / "inst").exists()
-
-            if h_inst_dir:
-                h_inst = True
-            if c_inst_dir:
-                c_inst = True
+            for ports_dir, is_host in ((h_ports_dir, True), (c_ports_dir, False)):
+                port_dir = ports_dir / item_id
+                if not port_dir.exists():
+                    continue
+                # Legacy layout (pre-NG): dist/ + inst/
+                legacy_source = (port_dir / "dist").exists()
+                legacy_inst = (port_dir / "inst").exists()
+                # NG layout (post cb80771): build-<arch>/<version>/.stamp_*
+                ng_source = next(port_dir.glob("build-*"), None) is not None
+                ng_fetched = next(port_dir.rglob(".stamp_fetched"), None) is not None
+                has_source = legacy_source or ng_source or ng_fetched
+                has_inst = legacy_inst
+                if is_host:
+                    h_source = has_source
+                    if has_inst:
+                        h_inst = True
+                else:
+                    c_source = has_source
+                    if has_inst:
+                        c_inst = True
         return c_source, h_source, c_inst, h_inst

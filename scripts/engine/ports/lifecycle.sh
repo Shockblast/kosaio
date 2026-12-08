@@ -9,14 +9,16 @@ function ports_clone() {
 	local targets=()
 
 	if [ "$#" -eq 0 ] || [ "$1" = "all" ]; then
-		for lib_dir in $(find "${KOS_PORTS}" -maxdepth 1 -type d); do
-			if [ -f "${lib_dir}/Makefile" ]; then
-				local lib_name=$(basename "${lib_dir}")
-				# Skip special directories
-				[[ "${lib_name}" =~ ^(utils|scripts|include|lib|examples|kos-ports)$ ]] && continue
-				targets+=("${lib_name}")
-			fi
-		done
+		while IFS= read -r -d '' recipe; do
+			local lib_name=$(basename "$(dirname "${recipe}")")
+			# Skip special directories
+			[[ "${lib_name}" =~ ^(utils|scripts|include|lib|examples|kos-ports)$ ]] && continue
+			targets+=("${lib_name}")
+		done < <(find "${KOS_PORTS}" -maxdepth 2 \( -name "recipe.mk" -o -name "Makefile" \) -print0 2>/dev/null)
+		# Deduplicate (a port dir could theoretically have both files)
+		if [ ${#targets[@]} -gt 0 ]; then
+			readarray -t targets < <(printf '%s\n' "${targets[@]}" | sort -u)
+		fi
 	else
 		targets=("$@")
 	fi
@@ -31,11 +33,23 @@ function ports_clone() {
 		fi
 
 		log_info --draw-line "Fetching source for ${lib_name}..."
-		if (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} fetch); then
-			log_success "Source for ${lib_name} downloaded."
-			success_libs+=("${lib_name}")
+		# NG kos-ports has no standalone `fetch` target: fetching happens as
+		# part of the build (`.stamp_fetched`). Trigger the port target which
+		# fetches, builds and installs into the sysroot.
+		if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+			if (cd "${KOS_PORTS}" && ${KOS_MAKE} "${lib_name}"); then
+				log_success "Source for ${lib_name} downloaded."
+				success_libs+=("${lib_name}")
+			else
+				log_error "Failed to fetch source for ${lib_name}."
+			fi
 		else
-			log_error "Failed to fetch source for ${lib_name}."
+			if (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} fetch); then
+				log_success "Source for ${lib_name} downloaded."
+				success_libs+=("${lib_name}")
+			else
+				log_error "Failed to fetch source for ${lib_name}."
+			fi
 		fi
 	done
 	_ports_print_summary "Clone (Fetch)" "${success_libs[@]}"
@@ -61,9 +75,16 @@ function ports_checkout() {
 
 	local lib_dir="${KOS_PORTS}/${lib_name}"
 	check_dir_soft "${lib_dir}" "Port source not found for ${lib_name}" || return 1
+	# NG kos-ports downloads tarballs (no .git checkout). Legacy ports cloned
+	# a git repo under dist/.
 	local git_dist_dir=$(find "${lib_dir}/dist" -maxdepth 2 -name ".git" -type d -print -quit 2>/dev/null | xargs dirname 2>/dev/null)
 
 	if [ -z "${git_dist_dir}" ]; then
+		if [ -f "${lib_dir}/recipe.mk" ]; then
+			log_error "Port '${lib_name}' uses tarball downloads (no git checkout available)."
+			log_info "Use 'kosaio update ${lib_name}' to pull the latest pinned version."
+			return 1
+		fi
 		log_error "No git repository found for ${lib_name} in dist/. Run 'kosaio clone ${lib_name}' first."
 		return 1
 	fi
@@ -88,7 +109,13 @@ function ports_reset() {
 
 	check_dir_soft "${KOS_PORTS}/${lib_name}" "Port source not found" || return 1
 	log_info --draw-line "Resetting ${lib_name} to official version..."
-	if (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} fetch); then
+	if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+		if (cd "${KOS_PORTS}" && ${KOS_MAKE} "rebuild-${lib_name}"); then
+			log_success "${lib_name} reset successful."
+		else
+			log_error "Failed to reset ${lib_name}."
+		fi
+	elif (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} fetch); then
 		log_success "${lib_name} reset successful."
 	else
 		log_error "Failed to reset ${lib_name}."
@@ -100,7 +127,11 @@ function ports_clean() {
 	for lib_name in "$@"; do
 		if _ports_validate_library "${lib_name}"; then
 			log_info --draw-line "Cleaning ${lib_name}..."
-			(cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} clean)
+			if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+				(cd "${KOS_PORTS}" && ${KOS_MAKE} "clean-${lib_name}")
+			else
+				(cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} clean)
+			fi
 			log_success "${lib_name} cleaned."
 		fi
 	done
@@ -136,7 +167,10 @@ function ports_update() {
 		local status=0
 		kosaio_git_common_update "${KOS_PORTS}" || status=$?
 		if [ $status -eq 1 ]; then
-			(cd "${KOS_PORTS}" && git submodule update --init --recursive)
+			# Legacy kos-ports used submodules; NG does not. Keep as no-op guard.
+			if [ -f "${KOS_PORTS}/.gitmodules" ]; then
+				(cd "${KOS_PORTS}" && git submodule update --init --recursive)
+			fi
 			log_success "kos-ports updated successfully."
 			return 11
 		elif [ $status -eq 0 ]; then
@@ -163,12 +197,27 @@ function ports_build() {
 
 		check_dir_soft "${KOS_PORTS}/${lib_name}" "Port source not found" || continue
 		log_info --draw-line "Building ${lib_name}..."
-		local make_targets="build-stamp"
-		[ "${KOSAIO_CLEAN_AFTER:-false}" = true ] && make_targets="build-stamp clean"
 
 		local broken_marker="${HOME}/.kosaio/states/${lib_name}_broken"
 		mkdir -p "$(dirname "${broken_marker}")"
-		if (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} ${make_targets}); then
+		# NG: `make <port>` from the top level (fetch+build+install).
+		# Legacy: `make build-stamp` inside the port directory.
+		local build_ok=false
+		if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+			if (cd "${KOS_PORTS}" && ${KOS_MAKE} "${lib_name}"); then
+				build_ok=true
+			fi
+			if [ "${KOSAIO_CLEAN_AFTER:-false}" = true ]; then
+				(cd "${KOS_PORTS}" && ${KOS_MAKE} "clean-${lib_name}" 2>/dev/null) || true
+			fi
+		else
+			local make_targets="build-stamp"
+			[ "${KOSAIO_CLEAN_AFTER:-false}" = true ] && make_targets="build-stamp clean"
+			if (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} ${make_targets}); then
+				build_ok=true
+			fi
+		fi
+		if [ "$build_ok" = true ]; then
 			rm -f "${broken_marker}"
 			log_success "${lib_name} built."
 			success_libs+=("${lib_name}")
@@ -199,7 +248,19 @@ function ports_apply() {
 		log_info --draw-line "Applying ${lib_name}..."
 		local broken_marker="${HOME}/.kosaio/states/${lib_name}_broken"
 		mkdir -p "$(dirname "${broken_marker}")"
-		if (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} install); then
+		# NG: apply == build from top level (installs into sysroot).
+		# Legacy: `make install` inside the port directory.
+		if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+			if (cd "${KOS_PORTS}" && ${KOS_MAKE} "${lib_name}"); then
+				rm -f "${broken_marker}"
+				log_success "${lib_name} applied."
+				success_libs+=("${lib_name}")
+			else
+				touch "${broken_marker}"
+				log_error "${lib_name} application failed."
+				break
+			fi
+		elif (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} install); then
 			rm -f "${broken_marker}"
 			log_success "${lib_name} applied."
 			success_libs+=("${lib_name}")
@@ -213,8 +274,8 @@ function ports_apply() {
 }
 
 # Apply the registry patches for a port (scripts/registry/patches/<group>/) to
-# every source tree under dist/ and build/ (the source of truth and the tree
-# that actually compiles). Idempotent: already-applied patches are skipped.
+# every source tree (NG: <port>/build-*/...; legacy: <port>/{dist,build}/...).
+# Idempotent: already-applied patches are skipped.
 function ports_patch() {
 	_ports_check_exists
 	_ports_check_requirements
@@ -247,14 +308,16 @@ function ports_patch() {
 
 	local trees=0
 	local src_dir
+	# NG layout: <port>/build-<arch>/<version>/<port>-<version>/
+	# Legacy layout: <port>/{dist,build}/.../src
 	while IFS= read -r src_dir; do
 		[ -z "$src_dir" ] && continue
 		kosaio_apply_patches "$src_dir" "$group" || return 1
 		trees=$((trees + 1))
-	done < <(find "${lib_dir}/dist" "${lib_dir}/build" -mindepth 1 -maxdepth 2 -type d -name src -printf "%h\n" 2>/dev/null | sort -u)
+	done < <((find "${lib_dir}/dist" "${lib_dir}/build" -mindepth 1 -maxdepth 2 -type d -name src -printf "%h\n" 2>/dev/null; find "${lib_dir}" -maxdepth 3 -mindepth 2 -path "${lib_dir}/build-*" -type d 2>/dev/null) | sort -u)
 
 	if [ "$trees" -eq 0 ]; then
-		log_warn "No source tree found under ${lib_dir}/dist or ${lib_dir}/build. Run 'kosaio clone ${lib_name}' first."
+		log_warn "No source tree found under ${lib_dir}. Run 'kosaio clone ${lib_name}' first."
 	fi
 
 	return 0

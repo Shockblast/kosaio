@@ -40,13 +40,17 @@ class SearchService:
             from services.ports import PortService
             port_id = PortService.PORT_ALIASES.get(target_id, target_id)
 
-            # Exact match
+            # Exact match (NG recipe.mk first, legacy Makefile fallback)
+            if (ports_path / port_id / "recipe.mk").exists():
+                return "port"
             if (ports_path / port_id / "Makefile").exists():
                 return "port"
 
             # Case-insensitive match
             for path in ports_path.iterdir():
                 if path.is_dir() and path.name.lower() == port_id:
+                    if (path / "recipe.mk").exists():
+                        return "port"
                     if (path / "Makefile").exists():
                         return "port"
 
@@ -168,8 +172,23 @@ class SearchService:
         skip_dirs = {"utils", "scripts", "include", "lib", "examples", "kos-ports"}
 
         results: List[Manifest] = []
+        # NG layout: */recipe.mk (prefixed vars). Legacy */Makefile kept as fallback
+        # for transitional checkouts.
+        seen_parents = set()
+        for recipe in ports_path.glob("*/recipe.mk"):
+            if recipe.parent.name in skip_dirs:
+                continue
+            seen_parents.add(recipe.parent.name)
+
+            m = ManifestParser.parse_port_recipe(recipe)
+            if m:
+                if compiled_regex.search(m.id) or compiled_regex.search(m.desc):
+                    results.append(m)
+
         for makefile in ports_path.glob("*/Makefile"):
             if makefile.parent.name in skip_dirs:
+                continue
+            if makefile.parent.name in seen_parents:
                 continue
 
             m = ManifestParser.parse_port_makefile(makefile)

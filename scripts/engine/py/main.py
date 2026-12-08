@@ -73,15 +73,21 @@ def cmd_resolve_deps(args):
     print(" ".join(deps))
 
 def cmd_port_info(args):
-    makefile = cfg.kos_ports_dir / args.query / "Makefile"
-    if makefile.exists():
-        m = ManifestParser.parse_port_makefile(makefile)
+    base = cfg.kos_ports_dir / args.query
+    recipe = base / "recipe.mk"
+    legacy = base / "Makefile"
+    target = recipe if recipe.exists() else legacy
+    if target.exists():
+        m = ManifestParser.parse_port_makefile(target)
         if m:
             print(f"PORTNAME={m.id}")
             print(f"SHORT_DESC={m.desc}")
             print(f"PORTVERSION={getattr(m, 'version', 'unknown')}")
             print(f"GIT_REPOSITORY={getattr(m, 'repo', '')}")
             print(f"GIT_BRANCH={getattr(m, 'branch', '')}")
+            print(f"GIT_HASH={getattr(m, 'git_hash', '')}")
+            print(f"DOWNLOAD_URL={getattr(m, 'download_url', '')}")
+            print(f"PORT_BUILD={getattr(m, 'port_build', '')}")
             print(f"DEPENDENCIES={' '.join(ManifestParser.get_port_dependencies(args.query))}")
             sys.exit(0)
     sys.exit(1)

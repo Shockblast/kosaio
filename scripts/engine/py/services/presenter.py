@@ -79,9 +79,14 @@ class Presenter:
 
         skip_dirs = {"utils", "scripts", "include", "lib", "examples", "kos-ports"}
         ports = []
+        for recipe in ports_path.glob("*/recipe.mk"):
+            if recipe.parent.name in skip_dirs: continue
+            ports.append(recipe.parent.name)
+        # Legacy fallback for transitional checkouts without recipe.mk
         for makefile in ports_path.glob("*/Makefile"):
             if makefile.parent.name in skip_dirs: continue
-            ports.append(makefile.parent.name)
+            if makefile.parent.name not in ports:
+                ports.append(makefile.parent.name)
         ports.sort()
 
         headers = [
@@ -97,7 +102,14 @@ class Presenter:
             c_pill = UI.status_pill(status["c_inst"], status["c_active"])
             h_pill = UI.status_pill(status["h_inst"], status["h_active"])
 
-            m = ManifestParser.parse_port_makefile(ports_path / lib / "Makefile")
+            m = None
+            recipe = ports_path / lib / "recipe.mk"
+            if recipe.exists():
+                m = ManifestParser.parse_port_recipe(recipe)
+            else:
+                legacy = ports_path / lib / "Makefile"
+                if legacy.exists():
+                    m = ManifestParser.parse_port_makefile(legacy)
             desc = m.desc if m else "No description"
 
             rows.append([

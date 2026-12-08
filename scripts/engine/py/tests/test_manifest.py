@@ -51,3 +51,58 @@ class TestManifestParser:
         pipe = m.to_pipe_string()
         # id|name|desc|tags|type|path = 5 delimiters = 6 fields
         assert pipe.count("|") == 5
+
+
+class TestPortRecipeParser:
+    def test_parse_recipe_prefixed_vars(self, tmp_path):
+        port_dir = tmp_path / "libpng"
+        port_dir.mkdir()
+        recipe = port_dir / "recipe.mk"
+        recipe.write_text(
+            "libpng_PORTVERSION =       1.6.38\n"
+            "libpng_SHORT_DESC =        Test desc\n"
+            "libpng_DEPENDENCIES =      zlib\n"
+            "libpng_GIT_REPO =          https://example.com/libpng\n"
+            "libpng_GIT_HASH =          abc123\n"
+        )
+        m = ManifestParser.parse_port_makefile(recipe)
+        assert m is not None
+        assert m.id == "libpng"
+        assert m.desc == "Test desc"
+        assert m.version == "1.6.38"
+        assert m.repo == "https://example.com/libpng"
+        assert m.git_hash == "abc123"
+
+    def test_parse_recipe_no_deps(self, tmp_path):
+        port_dir = tmp_path / "zlib"
+        port_dir.mkdir()
+        recipe = port_dir / "recipe.mk"
+        recipe.write_text(
+            "zlib_PORTVERSION = 1.4\n"
+            "zlib_SHORT_DESC = Compression lib\n"
+        )
+        m = ManifestParser.parse_port_makefile(recipe)
+        assert m is not None
+        assert m.version == "1.4"
+
+    def test_parse_legacy_makefile_still_works(self, tmp_path):
+        port_dir = tmp_path / "oldport"
+        port_dir.mkdir()
+        mk = port_dir / "Makefile"
+        mk.write_text("SHORT_DESC=Legacy\nPORTVERSION=0.1\n")
+        m = ManifestParser.parse_port_makefile(mk)
+        assert m is not None
+        assert m.desc == "Legacy"
+        assert m.version == "0.1"
+
+    def test_get_port_dependencies_recipe(self, tmp_path, monkeypatch):
+        from core.config import cfg
+        ports = tmp_path / "kos-ports"
+        (ports / "libparallax").mkdir(parents=True)
+        (ports / "libparallax" / "recipe.mk").write_text(
+            "libparallax_DEPENDENCIES =      libkmg libimageload\n"
+            "libparallax_SHORT_DESC = x\n"
+        )
+        monkeypatch.setattr(cfg, "kos_ports_dir_override", str(ports))
+        deps = ManifestParser.get_port_dependencies("libparallax")
+        assert deps == ["libkmg", "libimageload"]

@@ -16,9 +16,15 @@ function ports_resolve_name() {
 
 function _ports_snapshot() {
 	local file="$1"
-	# Snapshot relevant directories, including KOS_PORTS symlinks
-	find "${KOS_BASE}/lib" "${KOS_BASE}/include" "${KOS_BASE}/addons" \
-		 "${KOS_PORTS}/lib" "${KOS_PORTS}/include" \
+	# Snapshot relevant directories.
+	# NG kos-ports installs everything into KOS_SYSROOT (DESTDIR), which
+	# lives under KOS_BASE. Keep legacy dirs for transitional checkouts.
+	local snapshot_dirs=()
+	[ -n "${KOS_SYSROOT:-}" ] && snapshot_dirs+=("${KOS_SYSROOT}/lib" "${KOS_SYSROOT}/include")
+	[ -n "${KOS_BASE:-}" ] && snapshot_dirs+=("${KOS_BASE}/lib" "${KOS_BASE}/include" "${KOS_BASE}/addons")
+	[ -n "${KOS_PORTS:-}" ] && snapshot_dirs+=("${KOS_PORTS}/lib" "${KOS_PORTS}/include")
+	[ ${#snapshot_dirs[@]} -eq 0 ] && return 0
+	find "${snapshot_dirs[@]}" \
 		 \( -type f -o -type l \) 2>/dev/null | sort > "${file}"
 }
 

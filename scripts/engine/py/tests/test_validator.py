@@ -33,7 +33,7 @@ class TestValidatorService:
         from core.config import cfg
         ports = tmp_path / "kos-ports"
         (ports / "libgl").mkdir(parents=True)
-        (ports / "libgl" / "Makefile").write_text("SHORT_DESC=GLdc\n")
+        (ports / "libgl" / "recipe.mk").write_text("libgl_SHORT_DESC=GLdc\n")
         monkeypatch.setattr(cfg, "kos_ports_dir_override", str(ports))
 
         result = ValidatorService.validate_target("gldc")

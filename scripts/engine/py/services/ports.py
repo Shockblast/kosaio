@@ -58,15 +58,17 @@ class PortService:
         if not ports_dir.exists():
             return None
 
-        # 1. Exact match check
-        exact_path = ports_dir / safe_name / "Makefile"
-        if exact_path.exists():
-            return safe_name
+        # 1. Exact match check (NG recipe.mk first, legacy Makefile fallback)
+        for fname in ("recipe.mk", "Makefile"):
+            if (ports_dir / safe_name / fname).exists():
+                return safe_name
 
         # 2. Case-insensitive search
         input_lower = safe_name.lower()
         for path in ports_dir.iterdir():
             if path.is_dir() and path.name.lower() == input_lower:
+                if (path / "recipe.mk").exists():
+                    return path.name
                 if (path / "Makefile").exists():
                     return path.name
 

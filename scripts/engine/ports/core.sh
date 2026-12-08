@@ -100,6 +100,7 @@ function _ports_check_update_status() {
 	local current_ver=$(echo "$metadata" | grep "^PORTVERSION=" | cut -d'=' -f2-)
 	local git_repo=$(echo "$metadata" | grep "^GIT_REPOSITORY=" | cut -d'=' -f2-)
 	local git_branch=$(echo "$metadata" | grep "^GIT_BRANCH=" | cut -d'=' -f2-)
+	local git_hash=$(echo "$metadata" | grep "^GIT_HASH=" | cut -d'=' -f2-)
 
 	if [ -n "$installed_ver" ]; then
 		if [ "$installed_ver" != "$current_ver" ] && [ "$current_ver" != "unknown" ]; then
@@ -149,6 +150,7 @@ function _ports_check_update_status() {
 	# Export these for execute_install
 	export LAST_GIT_REPO="$git_repo"
 	export LAST_GIT_BRANCH="$git_branch"
+	export LAST_GIT_HASH="$git_hash"
 	export LAST_PORT_VERSION="${current_ver:-unknown}"
 	return 0
 }
@@ -165,9 +167,8 @@ function _ports_execute_install() {
 	
 	# PATH PROTECTION: Re-enforce KOSAIO's Choice
 	export KOS_PORTS="${KOS_PORTS}"
-
-	local make_targets="install"
-	[ "${KOSAIO_CLEAN_AFTER:-false}" = true ] && make_targets="install clean"
+	# NG kos-ports installs into KOS_SYSROOT via DESTDIR
+	[ -z "${KOS_SYSROOT:-}" ] && export KOS_SYSROOT="${KOS_BASE}/addons"
 
 	local pre_snap="/tmp/ports_pre_${lib_name}.list"
 	local post_snap="/tmp/ports_post_${lib_name}.list"
@@ -182,7 +183,25 @@ function _ports_execute_install() {
 		return 1
 	fi
 
-	if (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} ${make_targets}); then
+	# NG layout (recipe.mk): build from the top level with `make <port>`.
+	# Legacy layout (per-port Makefile): build inside the port directory.
+	local install_ok=false
+	if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+		if (cd "${KOS_PORTS}" && ${KOS_MAKE} "${lib_name}"); then
+			install_ok=true
+		fi
+		if [ "${KOSAIO_CLEAN_AFTER:-false}" = true ]; then
+			(cd "${KOS_PORTS}" && ${KOS_MAKE} "clean-${lib_name}" 2>/dev/null) || true
+		fi
+	else
+		local make_targets="install"
+		[ "${KOSAIO_CLEAN_AFTER:-false}" = true ] && make_targets="install clean"
+		if (cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} ${make_targets}); then
+			install_ok=true
+		fi
+	fi
+
+	if [ "$install_ok" = true ]; then
 		_ports_snapshot "${post_snap}"
 		comm -13 "${pre_snap}" "${post_snap}" > "${manifest_file}"
 
@@ -191,6 +210,8 @@ function _ports_execute_install() {
 			[ -n "$git_branch" ] && ref_match="refs/heads/${git_branch}"
 			local current_hash=$(git ls-remote "$git_repo" "$ref_match" 2>/dev/null | awk '{print $1}')
 			[ -n "$current_hash" ] && echo "$current_hash" > "${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
+		elif [ -n "${LAST_GIT_HASH:-}" ]; then
+			echo "${LAST_GIT_HASH}" > "${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
 		fi
 
 		# Write version tracking file for ports_is_installed
@@ -260,16 +281,23 @@ function ports_uninstall() {
 		local manifest_file="${KOS_BASE}/.kos-manifest/${lib_name}.manifest"
 		local tracking_file="${KOS_PORTS}/lib/.kos-ports/${lib_name}"
 
-		# 1. Try standard uninstall (Best Effort) + Deep Cleanup
-		# Use 'distclean' to remove downloaded source tarballs/folders
-		local make_targets="uninstall distclean"
+		# 1. Try standard cleanup (Best Effort) + Deep Cleanup
+		# NG (recipe.mk): `distclean-<port>` (implies `clean-<port>`) removes
+		# build dirs and legacy dist/build/inst folders. Upstream dropped the
+		# `uninstall` rule, so sysroot files are removed via our manifest below.
+		# Legacy: `uninstall distclean` inside the port directory.
 		if [ -d "${lib_dir}" ]; then
 			log_info "Running port cleanup..."
-			(cd "${lib_dir}" && ${KOS_MAKE} ${make_targets} 2>/dev/null) || true
-			
+			if [ -f "${lib_dir}/recipe.mk" ]; then
+				(cd "${KOS_PORTS}" && ${KOS_MAKE} "distclean-${lib_name}" 2>/dev/null) || true
+			else
+				(cd "${lib_dir}" && ${KOS_MAKE} uninstall distclean 2>/dev/null) || true
+			fi
+
 			# Fallback: Manual cleanup of KOS-PORTS specific artifacts
 			# This ensures the [S] (Source) icon disappears from 'kosaio list'
 			rm -rf "${lib_dir}/dist" "${lib_dir}/build" "${lib_dir}/inst" 2>/dev/null
+			rm -rf "${lib_dir}"/build-* 2>/dev/null
 		fi
 
 		# 2. Manifest Cleanup (Surgical Removal of installed files)

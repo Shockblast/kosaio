@@ -28,8 +28,8 @@ class TestPortAliases:
         ports = tmp_path / "kos-ports"
         for lib, desc in (("libgl", "GLdc"), ("libal", "ALdc")):
             (ports / lib).mkdir(parents=True)
-            (ports / lib / "Makefile").write_text(
-                f"SHORT_DESC={desc}\nPORTVERSION=1.0\n"
+            (ports / lib / "recipe.mk").write_text(
+                f"{lib}_SHORT_DESC={desc}\n{lib}_PORTVERSION=1.0\n"
             )
         monkeypatch.setattr(cfg, "kos_ports_dir_override", str(ports))
         return ports
