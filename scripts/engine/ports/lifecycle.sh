@@ -146,9 +146,35 @@ function ports_update() {
 	# If there are arguments, we handle them individually
 	if [ "$#" -gt 0 ]; then
 		local port_name="$1"
-		# Always update the recipe repository first
+		# Always update the recipe repository first (capture heads to show a
+		# per-port filtered log afterwards)
+		local old_head new_head
+		old_head=$(git -C "${KOS_PORTS}" rev-parse HEAD 2>/dev/null || echo "")
 		local git_status=0
 		kosaio_git_common_update "${KOS_PORTS}" --log-id "${port_name}" || git_status=$?
+
+		# Show the recipe changes that affect the requested port(s), so
+		# `kosaio update sh4zam` actually displays sh4zam's gitlog instead of
+		# (or in addition to) the whole-repo log above.
+		if [ -n "$old_head" ]; then
+			new_head=$(git -C "${KOS_PORTS}" rev-parse HEAD 2>/dev/null || echo "")
+			if [ -n "$new_head" ] && [ "$old_head" != "$new_head" ]; then
+				local _upd _resolved _flog
+				for _upd in "$@"; do
+					[[ "$_upd" == -* ]] && continue
+					if _resolved=$(ports_resolve_name "$_upd" 2>/dev/null); then
+						_upd="$_resolved"
+					fi
+					_flog=$(git -C "${KOS_PORTS}" log --pretty=tformat:'%h - %s (%cr)' "${old_head}..${new_head}" -- "$_upd" 2>/dev/null || true)
+					if [ -n "$_flog" ]; then
+						log_info "Recipe changes for ${_upd}:"
+						echo "$_flog"
+					else
+						log_info "No recipe changes for ${_upd} in this pull (other ports changed)."
+					fi
+				done
+			fi
+		fi
 		
 		# Now run install for each target. 
 		# Our new smart ports_install will detect version changes.

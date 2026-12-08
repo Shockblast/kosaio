@@ -86,6 +86,33 @@ function _ports_resolve_dependencies() {
 	return 0
 }
 
+# Helper: legacy upstream check via `git ls-remote` (pre-NG ports that track
+# a git branch instead of a pinned hash). Returns 10 (SKIP) when up-to-date.
+function _ports_check_upstream_hash() {
+	local lib_name="$1"
+	local git_repo="$2"
+	local git_branch="$3"
+	local force_reinstall_ref="$4"
+
+	log_info "Checking remote Git hash for ${lib_name}..."
+	local remote_hash local_hash
+	local ref_match="HEAD"
+	[ -n "$git_branch" ] && ref_match="refs/heads/${git_branch}"
+
+	remote_hash=$(git ls-remote "$git_repo" "$ref_match" 2>/dev/null | awk '{print $1}')
+	local hash_file="${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
+	[ -f "$hash_file" ] && local_hash=$(cat "$hash_file")
+
+	if [ -n "$remote_hash" ] && [ "$remote_hash" != "$local_hash" ]; then
+		[ -n "$local_hash" ] && log_info "New commits found on Git remote for ${lib_name} (branch: ${git_branch:-default})."
+		eval "${force_reinstall_ref}=true"
+	else
+		echo ""
+		log_success "${lib_name} is already installed and is latest version."
+		return 10 # SKIP
+	fi
+}
+
 function _ports_check_update_status() {
 	local lib_name="$1"
 	local python_engine="$2"
@@ -93,22 +120,49 @@ function _ports_check_update_status() {
 
 	local metadata
 	metadata=$(python3 "${python_engine}" port_info "${lib_name}" 2>/dev/null)
-	
+
 	local installed_ver
 	installed_ver=$(ports_get_installed_version "${lib_name}") || installed_ver=""
-	
+
 	local current_ver=$(echo "$metadata" | grep "^PORTVERSION=" | cut -d'=' -f2-)
 	local git_repo=$(echo "$metadata" | grep "^GIT_REPOSITORY=" | cut -d'=' -f2-)
 	local git_branch=$(echo "$metadata" | grep "^GIT_BRANCH=" | cut -d'=' -f2-)
 	local git_hash=$(echo "$metadata" | grep "^GIT_HASH=" | cut -d'=' -f2-)
 
 	if [ -n "$installed_ver" ]; then
+		local hash_file="${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
 		if [ "$installed_ver" != "$current_ver" ] && [ "$current_ver" != "unknown" ]; then
 			log_info "Version update detected for ${lib_name}: ${C_YELLOW}${installed_ver}${C_RESET} -> ${C_GREEN}${current_ver}${C_RESET}"
 			eval "${force_reinstall_ref}=true"
+		elif [ -n "$git_hash" ]; then
+			# NG recipe.mk pins a GIT_HASH: rebuild when the pin changed,
+			# even if PORTVERSION stayed the same (e.g. "Bump version" commits
+			# that only move the hash, like libtsunami/libparallax).
+			local stored_hash=""
+			[ -f "$hash_file" ] && stored_hash=$(cat "$hash_file")
+			if [ -n "$stored_hash" ] && [ "$stored_hash" != "$git_hash" ]; then
+				log_info "Recipe update detected for ${lib_name}: ${C_YELLOW}${stored_hash:0:7}${C_RESET} -> ${C_GREEN}${git_hash:0:7}${C_RESET}"
+				if git -C "${KOS_PORTS}" rev-parse --git-dir >/dev/null 2>&1; then
+					local recipe_log
+					recipe_log=$(git -C "${KOS_PORTS}" log --pretty=tformat:'%h - %s (%cr)' -5 -- "${lib_name}" 2>/dev/null || true)
+					if [ -n "$recipe_log" ]; then
+						log_info "Recent recipe changes for ${lib_name}:"
+						echo "$recipe_log"
+					fi
+				fi
+				eval "${force_reinstall_ref}=true"
+			elif [ -n "$git_repo" ] && [[ "${FUNCNAME[2]}" == "ports_update" ]]; then
+				_ports_check_upstream_hash "$lib_name" "$git_repo" "$git_branch" "$force_reinstall_ref" || return $?
+			elif [ "${!force_reinstall_ref}" = true ]; then
+				log_warn "Reinstalling ${lib_name} (forcing uninstall first)..."
+				ports_uninstall "${lib_name}"
+			else
+				echo ""
+				log_success "${lib_name} is already installed (${installed_ver}). Use --reinstall to force."
+				return 10 # SKIP
+			fi
 		elif [ -n "$git_repo" ] && [[ "${FUNCNAME[2]}" == "ports_update" ]]; then
 			if [[ "$current_ver" =~ ^[0-9] ]] && [ "${!force_reinstall_ref}" = false ] && [ "${KOSAIO_BULK_UPDATE:-0}" = "1" ]; then
-				local hash_file="${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
 				if [ -f "$hash_file" ]; then
 					echo ""
 					log_success "${lib_name} is already installed (${installed_ver}) and is a stable version. Skipping git check in bulk update."
@@ -116,23 +170,7 @@ function _ports_check_update_status() {
 				fi
 			fi
 
-			log_info "Checking remote Git hash for ${lib_name}..."
-			local remote_hash local_hash
-			local ref_match="HEAD"
-			[ -n "$git_branch" ] && ref_match="refs/heads/${git_branch}"
-			
-			remote_hash=$(git ls-remote "$git_repo" "$ref_match" 2>/dev/null | awk '{print $1}')
-			local hash_file="${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
-			[ -f "$hash_file" ] && local_hash=$(cat "$hash_file")
-
-			if [ -n "$remote_hash" ] && [ "$remote_hash" != "$local_hash" ]; then
-				[ -n "$local_hash" ] && log_info "New commits found on Git remote for ${lib_name} (branch: ${git_branch:-default})."
-				eval "${force_reinstall_ref}=true"
-			else
-				echo ""
-				log_success "${lib_name} is already installed and is latest version."
-				return 10 # SKIP
-			fi
+			_ports_check_upstream_hash "$lib_name" "$git_repo" "$git_branch" "$force_reinstall_ref" || return $?
 		elif [ "${!force_reinstall_ref}" = true ]; then
 			log_warn "Reinstalling ${lib_name} (forcing uninstall first)..."
 			ports_uninstall "${lib_name}"
@@ -205,13 +243,15 @@ function _ports_execute_install() {
 		_ports_snapshot "${post_snap}"
 		comm -13 "${pre_snap}" "${post_snap}" > "${manifest_file}"
 
-		if [ -n "$git_repo" ]; then
+		# Track what was built: NG pins a recipe GIT_HASH (that's the exact
+		# source that was compiled), legacy tracks the upstream HEAD.
+		if [ -n "${LAST_GIT_HASH:-}" ]; then
+			echo "${LAST_GIT_HASH}" > "${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
+		elif [ -n "$git_repo" ]; then
 			local ref_match="HEAD"
 			[ -n "$git_branch" ] && ref_match="refs/heads/${git_branch}"
 			local current_hash=$(git ls-remote "$git_repo" "$ref_match" 2>/dev/null | awk '{print $1}')
 			[ -n "$current_hash" ] && echo "$current_hash" > "${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
-		elif [ -n "${LAST_GIT_HASH:-}" ]; then
-			echo "${LAST_GIT_HASH}" > "${KOS_PORTS}/lib/.kos-ports/${lib_name}.hash"
 		fi
 
 		# Write version tracking file for ports_is_installed
