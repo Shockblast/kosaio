@@ -62,6 +62,7 @@ log_info "Testing path resolution..."
 test_path_resolution "kos"
 test_path_resolution "kos-ports"
 test_path_resolution "flycast"
+test_path_resolution "accucast"
 echo ""
 
 log_info "Testing target validation..."

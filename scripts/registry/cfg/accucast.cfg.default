@@ -1,0 +1,16 @@
+# ── Build Configuration: accucast ──────────────────────
+# accucast uses Cargo. Extra flags are passed to:
+#   cargo build --release --locked -p accucast
+# Run `kosaio apply-config accucast` after changing this file.
+# Run `kosaio reset-config accucast` to restore defaults.
+# ──────────────────────────────────────────────────────
+
+KOSAIO_TOOL_ARGS=(
+    # --jobs 4                      # Limit parallel compilation jobs
+    # -v                            # Verbose cargo output
+)
+
+# CPU target flags. Empty uses the repository's .cargo/config.toml default
+# (x86-64-v3 / AVX2, Haswell or later). For a portable x86-64 build uncomment:
+# KOSAIO_ACCUCAST_RUSTFLAGS="-C target-cpu=x86-64"
+KOSAIO_ACCUCAST_RUSTFLAGS=""
