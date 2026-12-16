@@ -14,6 +14,25 @@ function ports_resolve_name() {
 	fi
 }
 
+# NG kos-ports (recipe.mk) installs into KOS_SYSROOT and requires a KOS with
+# sysroot support (upstream 88e9a58 / KOS 2.2.3+). Old KOS checkouts (absolute
+# KOS_ADDONS install dirs, no KOS_SYSROOT) would silently produce doubled
+# install paths like $SYSROOT/$SYSROOT/include when forced, so fail fast
+# with a clear message instead of masking the upstream version check.
+function _ports_require_ng_sysroot() {
+	local lib_name="${1:-port}"
+	if [ -z "${KOS_SYSROOT:-}" ]; then
+		kosaio_kos_source_env "${KOS_BASE}" > /dev/null 2>&1 || true
+	fi
+	if [ -z "${KOS_SYSROOT:-}" ]; then
+		log_error "Cannot build '${lib_name}': kos-ports requires KOS with sysroot support (KOS_SYSROOT is empty)."
+		log_info "Your KOS checkout predates the sysroot (upstream 88e9a58 / KOS 2.2.3+)."
+		log_info "Update KOS first: ${C_CYAN}kosaio update kos${C_RESET}"
+		return 1
+	fi
+	return 0
+}
+
 function _ports_snapshot() {
 	local file="$1"
 	# Snapshot relevant directories.

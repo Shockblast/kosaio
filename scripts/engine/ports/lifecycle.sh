@@ -37,7 +37,10 @@ function ports_clone() {
 		# part of the build (`.stamp_fetched`). Trigger the port target which
 		# fetches, builds and installs into the sysroot.
 		if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
-			if (cd "${KOS_PORTS}" && ${KOS_MAKE} "${lib_name}"); then
+			_ports_require_ng_sysroot "${lib_name}" || continue
+			# rebuild (not plain make): guarantees the current recipe pin is
+			# fetched even if a previous pin's sources/caches linger around.
+			if (cd "${KOS_PORTS}" && ${KOS_MAKE} "rebuild-${lib_name}"); then
 				log_success "Source for ${lib_name} downloaded."
 				success_libs+=("${lib_name}")
 			else
@@ -110,6 +113,7 @@ function ports_reset() {
 	check_dir_soft "${KOS_PORTS}/${lib_name}" "Port source not found" || return 1
 	log_info --draw-line "Resetting ${lib_name} to official version..."
 	if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+		_ports_require_ng_sysroot "${lib_name}" || return 1
 		if (cd "${KOS_PORTS}" && ${KOS_MAKE} "rebuild-${lib_name}"); then
 			log_success "${lib_name} reset successful."
 		else
@@ -128,6 +132,7 @@ function ports_clean() {
 		if _ports_validate_library "${lib_name}"; then
 			log_info --draw-line "Cleaning ${lib_name}..."
 			if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+				_ports_require_ng_sysroot "${lib_name}" || continue
 				(cd "${KOS_PORTS}" && ${KOS_MAKE} "clean-${lib_name}")
 			else
 				(cd "${KOS_PORTS}/${lib_name}" && ${KOS_MAKE} clean)
@@ -230,6 +235,7 @@ function ports_build() {
 		# Legacy: `make build-stamp` inside the port directory.
 		local build_ok=false
 		if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+			_ports_require_ng_sysroot "${lib_name}" || break
 			if (cd "${KOS_PORTS}" && ${KOS_MAKE} "${lib_name}"); then
 				build_ok=true
 			fi
@@ -277,6 +283,7 @@ function ports_apply() {
 		# NG: apply == build from top level (installs into sysroot).
 		# Legacy: `make install` inside the port directory.
 		if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
+			_ports_require_ng_sysroot "${lib_name}" || break
 			if (cd "${KOS_PORTS}" && ${KOS_MAKE} "${lib_name}"); then
 				rm -f "${broken_marker}"
 				log_success "${lib_name} applied."

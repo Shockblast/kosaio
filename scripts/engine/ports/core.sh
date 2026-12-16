@@ -205,8 +205,10 @@ function _ports_execute_install() {
 	
 	# PATH PROTECTION: Re-enforce KOSAIO's Choice
 	export KOS_PORTS="${KOS_PORTS}"
-	# NG kos-ports installs into KOS_SYSROOT via DESTDIR
-	[ -z "${KOS_SYSROOT:-}" ] && export KOS_SYSROOT="${KOS_BASE}/addons"
+	# NOTE: do NOT default KOS_SYSROOT here. NG kos-ports requires a KOS with
+	# sysroot support and errors out explicitly when it is unset; faking it
+	# with $KOS_BASE/addons on old KOS checkouts produces doubled install
+	# paths ($SYSROOT/$SYSROOT/...). The NG branch below fails fast instead.
 
 	local pre_snap="/tmp/ports_pre_${lib_name}.list"
 	local post_snap="/tmp/ports_post_${lib_name}.list"
@@ -221,11 +223,16 @@ function _ports_execute_install() {
 		return 1
 	fi
 
-	# NG layout (recipe.mk): build from the top level with `make <port>`.
+	# NG layout (recipe.mk): build from the top level.
+	# Always `rebuild-<port>` (clean + build) here: execute_install only runs
+	# on first install or detected changes, and a clean tree avoids stale
+	# sources/caches when the recipe pin moved but PORTVERSION did not
+	# (same DISTFILE_DIR) or patches would otherwise apply twice.
 	# Legacy layout (per-port Makefile): build inside the port directory.
 	local install_ok=false
 	if [ -f "${KOS_PORTS}/${lib_name}/recipe.mk" ]; then
-		if (cd "${KOS_PORTS}" && ${KOS_MAKE} "${lib_name}"); then
+		_ports_require_ng_sysroot "${lib_name}" || return 1
+		if (cd "${KOS_PORTS}" && ${KOS_MAKE} "rebuild-${lib_name}"); then
 			install_ok=true
 		fi
 		if [ "${KOSAIO_CLEAN_AFTER:-false}" = true ]; then
