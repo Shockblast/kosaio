@@ -106,3 +106,32 @@ class TestPortRecipeParser:
         monkeypatch.setattr(cfg, "kos_ports_dir_override", str(ports))
         deps = ManifestParser.get_port_dependencies("libparallax")
         assert deps == ["libkmg", "libimageload"]
+
+    def test_version_override_hash_wins(self, tmp_path):
+        port_dir = tmp_path / "kos-ports" / "sh4zam"
+        port_dir.mkdir(parents=True)
+        (port_dir / "recipe.mk").write_text(
+            "sh4zam_PORTVERSION = 1.0.0\n"
+            "sh4zam_SHORT_DESC = test\n"
+            "sh4zam_GIT_HASH = aaa111\n"
+        )
+        (tmp_path / "kos-ports" / "version_override.mk").write_text(
+            "sh4zam_GIT_HASH = bbb222\n"
+        )
+        m = ManifestParser.parse_port_recipe(port_dir / "recipe.mk")
+        assert m is not None
+        assert m.git_hash == "bbb222"
+        assert m.hash_overridden is True
+
+    def test_no_override_keeps_recipe_hash(self, tmp_path):
+        port_dir = tmp_path / "kos-ports" / "sh4zam"
+        port_dir.mkdir(parents=True)
+        (port_dir / "recipe.mk").write_text(
+            "sh4zam_PORTVERSION = 1.0.0\n"
+            "sh4zam_SHORT_DESC = test\n"
+            "sh4zam_GIT_HASH = aaa111\n"
+        )
+        m = ManifestParser.parse_port_recipe(port_dir / "recipe.mk")
+        assert m is not None
+        assert m.git_hash == "aaa111"
+        assert m.hash_overridden is False

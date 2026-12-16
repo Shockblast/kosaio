@@ -189,6 +189,25 @@ class ManifestParser:
             download_url = _field("DOWNLOAD_URL")
             port_build = _field("PORT_BUILD")
 
+            # Upstream-sanctioned local pin: <ports>/version_override.mk
+            # (written by `make update-<port>`, gitignored) may override the
+            # pinned hash, e.g. to float a newer upstream than the recipe.
+            overridden = False
+            override_file = path.parent.parent / "version_override.mk"
+            if git_hash and override_file.exists():
+                try:
+                    override_content = override_file.read_text(encoding='utf-8', errors='ignore')
+                    override_match = re.search(
+                        rf'^{prefix}_GIT_HASH\s*=\s*(.*)$',
+                        override_content, re.MULTILINE)
+                    if override_match:
+                        override_hash = override_match.group(1).split('#')[0].strip()
+                        if override_hash and override_hash != git_hash:
+                            git_hash = override_hash
+                            overridden = True
+                except Exception:
+                    pass
+
             m = Manifest(
                 lib_name,
                 lib_name,
@@ -203,6 +222,7 @@ class ManifestParser:
             m.git_hash = git_hash
             m.download_url = download_url
             m.port_build = port_build
+            m.hash_overridden = overridden
 
             return m
         except Exception:

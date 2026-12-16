@@ -88,6 +88,7 @@ def cmd_port_info(args):
             print(f"GIT_HASH={getattr(m, 'git_hash', '')}")
             print(f"DOWNLOAD_URL={getattr(m, 'download_url', '')}")
             print(f"PORT_BUILD={getattr(m, 'port_build', '')}")
+            print(f"HASH_OVERRIDDEN={getattr(m, 'hash_overridden', False)}")
             print(f"DEPENDENCIES={' '.join(ManifestParser.get_port_dependencies(args.query))}")
             sys.exit(0)
     sys.exit(1)
