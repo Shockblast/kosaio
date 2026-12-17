@@ -33,6 +33,7 @@ You can install these tools with kosaio:
 | **mksdiso**       | Creates ISO images for SD loaders like GDEmu.                                                       |
 | **img4dc**        | Tools for working with Dreamcast disc images (CDI/MDS).                                             |
 | **libdreamroq**   | RoQ playback library for Dreamcast (cross-compiled with the KOS toolchain, installed into `${KOS_BASE}/addons`). |
+| **SH4DER-PVR**    | PVR visual effects library for Dreamcast: shadow maps, glow, water, normal maps (requires the `sh4zam` port; custom non-MIT license). |
 | **mame**          | Multi-purpose emulation framework (configured for Dreamcast).                                       |
 | **SDL2**          | SDL2 kosaio custom build (64-bit, compiles from source to `/opt/kosaio/data/lib/sdl2/64/`).            |
 | **SDL2-32**       | SDL2 kosaio custom build (32-bit, for Dreamcast simulation on PC: `PC_SIMULATE_DC=yes`).                |
@@ -238,7 +239,7 @@ include $(KOSAIO_MK)/sdl2-std.mk
 include $(KOSAIO_MK)/sdl2-dc.mk
 ```
 
-Available: `sdl2-{std,std32,custom-32,custom-64,dc}.mk`, `sdl3-{custom-32,custom-64,dc}.mk`, `openal-{32,64}.mk`. See [`docs/plan-library-resolver.md`](docs/plan-library-resolver.md) for the full design.
+Available: `sdl2-{std,std32,custom-32,custom-64,dc}.mk`, `sdl3-{custom-32,custom-64,dc}.mk`, `openal-{32,64}.mk`, `libdreamroq.mk`, `sh4der-pvr.mk`. See [`docs/plan-library-resolver.md`](docs/plan-library-resolver.md) for the full design.
 
 #### Update Behavior: Auto-Stash
 
