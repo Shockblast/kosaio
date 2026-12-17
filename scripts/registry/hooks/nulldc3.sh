@@ -38,6 +38,7 @@ kosaio_tool_install() {
 	kosaio_reg_clone || return 1
 	kosaio_reg_build "$@" || return 1
 	kosaio_reg_apply "$@" || return 1
+	kosaio_reg_export || return 1
 
 	kosaio_state_set container "$ID"
 

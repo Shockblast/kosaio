@@ -82,7 +82,7 @@ kosaio_tool_apply() {
 
 kosaio_tool_export() {
 	local tool_dir=$(__get_tool_dir)
-	local host_out="${KOSAIO_DIR}/out/${ID}"
+	local host_out="${KOSAIO_DIR}/data/exports/${ID}"
 	local build_dir="${tool_dir}/build"
 
 	log_info "Exporting ${NAME} artifacts to host..."
@@ -107,5 +107,6 @@ kosaio_tool_export() {
 		return 1
 	fi
 
+	kosaio_export_docs "$tool_dir" "$host_out"
 	log_success "Export complete. ${count} binaries exported to ${host_out}/"
 }

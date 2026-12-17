@@ -375,6 +375,33 @@ function kosaio_reg_clean() {
 	log_success "${NAME} cleaned."
 }
 
+function kosaio_export_docs() {
+	local src_dir="${1:?}"
+	local dst_dir="${2:?}"
+
+	local nullglob_was_set=0
+	local nocaseglob_was_set=0
+	shopt -q nullglob && nullglob_was_set=1
+	shopt -q nocaseglob && nocaseglob_was_set=1
+	shopt -s nullglob nocaseglob
+
+	local -a docs=(
+		"${src_dir}"/LICENSE*
+		"${src_dir}"/COPYING*
+		"${src_dir}"/COPYRIGHT*
+		"${src_dir}"/NOTICE*
+		"${src_dir}"/README*
+	)
+	[ "$nullglob_was_set" -eq 0 ] && shopt -u nullglob
+	[ "$nocaseglob_was_set" -eq 0 ] && shopt -u nocaseglob
+
+	local doc
+	for doc in "${docs[@]}"; do
+		[ -f "$doc" ] || continue
+		cp -v "$doc" "${dst_dir}/"
+	done
+}
+
 function kosaio_reg_export() {
 	# Tool export hook (from helper) overrides standard export
 	if declare -F kosaio_tool_export &>/dev/null; then
@@ -399,6 +426,7 @@ function kosaio_reg_export() {
 		fi
 		cp -v "${src}/${bin}" "${host_out}/"
 	done
+	kosaio_export_docs "$tool_dir" "$host_out"
 	log_success "${NAME} exported to ${host_out}."
 }
 
@@ -422,6 +450,10 @@ function kosaio_reg_install() {
 	kosaio_reg_clone
 	kosaio_reg_build
 	kosaio_reg_apply
+
+	if [ ${#KOSAIO_TOOL_BINARIES[@]} -gt 0 ]; then
+		kosaio_reg_export || return 1
+	fi
 
 	if [ -n "${KOSAIO_TOOL_POSTINSTALL_MESSAGE:-}" ]; then
 		log_info "$KOSAIO_TOOL_POSTINSTALL_MESSAGE"

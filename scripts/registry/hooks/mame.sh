@@ -141,7 +141,7 @@ kosaio_tool_apply() {
 
 kosaio_tool_export() {
 	local tool_dir=$(__get_tool_dir)
-	local host_out="${KOSAIO_DIR}/out/mame"
+	local host_out="${KOSAIO_DIR}/data/exports/${ID}"
 	local binary="${tool_dir}/mame"
 
 	if [ ! -f "$binary" ]; then
@@ -151,13 +151,14 @@ kosaio_tool_export() {
 
 	mkdir -p "${host_out}"
 	cp -v "$binary" "${host_out}/mame"
+	kosaio_export_docs "$tool_dir" "$host_out"
 	log_success "Export complete: ${host_out}/mame"
 }
 
 kosaio_tool_uninstall() {
 	local tool_dir=$(__get_tool_dir)
 	rm -rf "$tool_dir"
-	rm -rf "${KOSAIO_DIR}/out/mame"
+	rm -rf "${KOSAIO_DIR}/data/exports/${ID}" "${KOSAIO_DIR}/out/${ID}"
 	log_success "MAME removed."
 }
 

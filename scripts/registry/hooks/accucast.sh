@@ -93,13 +93,8 @@ kosaio_tool_export() {
 	mkdir -p "$host_out"
 	cp -v "$binary" "${host_out}/accucast"
 
-	# MIT license and third-party notices must accompany any copy (SDL3, ImGui, etc.).
-	local doc
-	for doc in LICENSE NOTICE README.md; do
-		if [ -f "${tool_dir}/${doc}" ]; then
-			cp -v "${tool_dir}/${doc}" "${host_out}/"
-		fi
-	done
+	# LICENSE, NOTICE and README must accompany any distributed copy.
+	kosaio_export_docs "$tool_dir" "$host_out"
 
 	log_success "Export complete: ${host_out}/accucast"
 }
