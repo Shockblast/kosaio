@@ -38,7 +38,7 @@ function _kosaio_completions() {
 	prev="${COMP_WORDS[COMP_CWORD-1]}"
 
 	# Main actions (Updated to match driver_manager capabilities)
-	opts="list search dev-switch create-project self-update info install uninstall update diagnose apply build"
+	opts="list search create-project self-update info install uninstall update diagnose apply build"
 
 	# Dynamic Target Discovery via Python Engine (cached)
 	targets=$(_kosaio_get_targets)
@@ -48,7 +48,7 @@ function _kosaio_completions() {
 			mapfile -t COMPREPLY < <(compgen -W "${opts}" -- "${cur}")
 			return 0
 			;;
-		dev-switch|install|uninstall|update|diagnose|apply|build|info|clone|checkout|reset|clean)
+		install|uninstall|update|diagnose|apply|build|info|clone|checkout|reset|clean)
 			mapfile -t COMPREPLY < <(compgen -W "${targets}" -- "${cur}")
 			return 0
 			;;
@@ -61,12 +61,6 @@ function _kosaio_completions() {
 			return 0
 			;;
 	esac
-
-	# Sub-options for dev-switch
-	if [[ ${COMP_CWORD} -eq 3 && ${COMP_WORDS[1]} == "dev-switch" ]]; then
-		mapfile -t COMPREPLY < <(compgen -W "host container" -- "${cur}")
-		return 0
-	fi
 }
 
 # Quick Project Jump

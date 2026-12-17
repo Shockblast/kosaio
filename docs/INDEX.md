@@ -5,7 +5,6 @@ This directory contains detailed technical documentation for KOSAIO tools and fe
 ## User Guides
 
 - **[TERMINAL_HUD.md](TERMINAL_HUD.md)** - Details about the interactive shell, prompt symbols, and helpers.
-- **[DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md)** - Guide for switching between Container and Host modes for development.
 
 ## Contributing Documentation
 

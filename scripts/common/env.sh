@@ -75,11 +75,7 @@ else
 	export PROJECTS_DIR="${PROJECTS_DIR:-/opt/projects}"
 fi
 
-export KOSAIO_DEV_ROOT="${PROJECTS_DIR}/kosaio-dev"
 export KOS_MAKE="${KOS_MAKE:-make}"
-
-# State Directory for Dev Mode
-KOSAIO_STATE_DIR="${KOSAIO_DIR}/data/states"
 
 # Library metadata (.mk files) for user projects
 export KOSAIO_MK="${KOSAIO_DIR}/scripts/registry/mk"
@@ -93,13 +89,6 @@ export KOSAIO_LOG_MODE="${KOSAIO_LOG_MODE:-SIMPLE}"
 # --- Smart Path Detection Helpers ---
 
 # Returns the active directory for a given tool (kos, dcload-ip, etc.)
-# Based on KOSAIO_DEV_MODE env var or persistent state files.
-#
-# =============================================================================
-# IMPORTANT: PATH RESOLUTION HIERARCHY
-# =============================================================================
-# ... (keeping existing comments) ...
-# =============================================================================
 function kosaio_get_tool_dir() {
 	local tool="$1"
 
@@ -114,40 +103,14 @@ function kosaio_get_tool_dir() {
 	fi
 
 	# Fallback: static resolution for bootstrap / minimal environments
-	# New state system: data/states/host/<tool>
-	local state_file="${KOSAIO_STATE_DIR}/host/${tool}"
-
-	local use_dev=0
-	if [ "${KOSAIO_DEV_MODE:-}" = "1" ]; then
-		use_dev=1
-	elif [ "${KOSAIO_DEV_MODE:-}" = "0" ]; then
-		use_dev=0
-	elif [ -f "${state_file}" ]; then
-		use_dev=1
-	fi
-
-	local final_path
-	if [ "$use_dev" = "1" ]; then
-		final_path="${KOSAIO_DEV_ROOT}/${tool}"
-	else
-		case "$tool" in
-			kos|kos-ports|sh-elf|arm-eabi|bin)
-				final_path="${DREAMCAST_SDK}/${tool}"
-				;;
-			*)
-				final_path="${KOSAIO_DIR}/data/repos/${tool}"
-				;;
-		esac
-
-		# AUTO-PIVOT: on host, if system path missing, try dev path
-		if [ "$IS_CONTAINER" -eq 0 ] && [ ! -d "$final_path" ]; then
-			if [ -d "${KOSAIO_DEV_ROOT}/${tool}" ]; then
-				final_path="${KOSAIO_DEV_ROOT}/${tool}"
-			fi
-		fi
-	fi
-
-	echo "${final_path}"
+	case "$tool" in
+		kos|kos-ports|sh-elf|arm-eabi|bin)
+			echo "${DREAMCAST_SDK}/${tool}"
+			;;
+		*)
+			echo "${KOSAIO_DIR}/data/repos/${tool}"
+			;;
+	esac
 }
 
 # --- Legacy and Global Exports ---
@@ -158,12 +121,8 @@ export KOS_PORTS
 
 export KOS_BASE="${KOS_DIR}"
 
-# Binaries location: Host tools compiled for Dreamcast dev go here
+# Binaries location: KOSAIO extras compiled for Dreamcast dev go here
 export KOSAIO_BIN_PATH="${KOSAIO_DIR}/data/bin"
-
-if [ "${KOSAIO_DEV_MODE:-0}" = "1" ]; then
-	export KOSAIO_BIN_PATH="${KOSAIO_DEV_ROOT}/bin"
-fi
 
 # Inject Extras Bin into PATH
 if [ -d "${KOSAIO_BIN_PATH}" ]; then

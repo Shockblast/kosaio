@@ -11,11 +11,10 @@ KOSAIO provides a unified workspace for Dreamcast homebrew development, managing
 ## Core Features
 
 *   **Integrated Environment**: Comes with KOS and essential tools pre-configured.
-*   **Hot Swap Mode**: Switch any tool between Container (system) and Host (workspace) individually with `dev-switch`. Libraries follow a collection-first model via `kos-ports`.
 *   **ARM Ready**: Full support for building the ARM toolchain with automated patching.
-*   **Smart Dashboard**: Use `kosaio list` to see installed tools and active mode.
-*   **Unified Workspace**: Develop on your Host OS while compiling inside the container.
-*   **Terminal HUD**: A dynamic prompt showing your current region and system health.
+*   **Smart Dashboard**: Use `kosaio list` to see installed tools and their status.
+*   **Unified Workspace**: Edit projects on your Host OS while compiling inside the container.
+*   **Terminal HUD**: A dynamic prompt showing your current project context and system health.
 
 ## Included Tools
 
@@ -124,40 +123,6 @@ KOSAIO provides a powerful diagnosis system to ensure your environment is correc
 *   **KOSAIO Health**: `kosaio diagnose self` (Checks if KOSAIO scripts are intact and up to date).
 *   **SDK-Specific Check**: `kosaio diagnose kos` (Checks if KallistiOS is properly compiled).
 
-KOSAIO offers a granular **Hybrid Mode** for advanced users who want to modify tools like `kos` or libraries like `libGL` directly from their Host OS.
-
-#### Terminology:
-- **CONTAINER (System)**: Uses the pre-installed, stable version inside the Docker image.
-- **HOST (Workspace)**: Uses the source code and binaries from your local `/opt/projects/kosaio-dev/` folder, visible in the host.
-
-#### Workflow:
-
-1.  **Check Status**:
-    ```bash
-    kosaio list
-    ```
-    Shows which mode is active and if the tool is installed in that mode.
-
-2.  **Switch Mode**:
-    ```bash
-    # Move KOS to your workspace
-    kosaio dev-switch kos host
-    
-    # Refresh the variables and shell UI instantly
-    kreload
-    ```
-
-3.  **Manage Sources**:
-    - `kosaio clone <tool>`: Downloade source code to the host.
-    - `kosaio build <tool>`: Compile from source.
-    - `kosaio apply <tool>`: Register the built binaries.
-
-4.  **Back to Stable**:
-    ```bash
-    kosaio dev-switch kos container
-    kreload
-    ```
-
 ### Examples
 
 Some examples of how to use kosaio:
@@ -178,8 +143,7 @@ Some examples of how to use kosaio:
 Enabling the KOSAIO shell provides a series of productivity helpers:
 - **`kosaio list`**: Find libraries by name or description.
 - **`kcd <project>`**: Fast jump to any project in your workspace.
-- **`kreload`**: Hot-swap environment variables & prompt after a `dev-switch`.
-- **Hot Actions**: Use `--dev-host` or `--dev-cont` to override mode for a single command.
+- **`kreload`**: Reload KOS environment variables & prompt after building/updating KOS.
 - **Tab-Completions**: Full support for all `kosaio` commands.
 
 #### Managing KOS-PORTS Libraries
@@ -272,7 +236,6 @@ Available tools: `pvrtex`, `vqenc`, `makeip`, `scramble`, `bin2o`, `wav2adpcm`, 
 For detailed technical information:
 
 - **[Architecture](docs/ARCHITECTURE.md)** - System design, SSoT principles, and directory structure.
-- **[Development Workflow](docs/DEVELOPMENT_WORKFLOW.md)** - Hybrid mode guide (Host vs Container).
 - **[Terminal HUD](docs/TERMINAL_HUD.md)** - Details about the interactive shell prompts.
 - **[Contributing](docs/INDEX.md)** - Documentation index and contributing guidelines.
 - **[Future Ideas](docs/FUTURE_IDEAS.md)** - List of candidate tools and libraries for future integration.

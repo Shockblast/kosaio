@@ -87,32 +87,24 @@ class ValidatorService:
         )
 
     @staticmethod
-    def get_tool_path(tool: str, mode: str = None) -> Path:
+    def get_tool_path(tool: str) -> Path:
         """
-        Get the path for a tool based on dev mode settings.
+        Get the resolved path for a tool.
         This consolidates logic that was duplicated in Bash env.sh and Python config.py.
 
         Args:
             tool: Tool identifier (e.g., 'kos', 'kos-ports', 'dcload-ip')
-            mode: Optional forced mode ('dev', 'sys', or None for auto-detect)
 
         Returns:
             Path to the tool directory
         """
-        force_mode = None
-        if mode == "dev":
-            force_mode = "1"
-        elif mode == "sys":
-            force_mode = "0"
-
         # Check if it's a port. Ports live INSIDE kos-ports.
-        # We use a temporary config override if mode is provided to ensure identifying correctly
         target_type = SearchService.identify_target(tool)
-        
+
         if target_type == "port":
             from services.ports import PortService
             canonical = PortService.resolve_port_name(tool)
-            ports_dir = cfg.get_tool_dir("kos-ports", force_mode=force_mode)
+            ports_dir = cfg.get_tool_dir("kos-ports")
             return ports_dir / (canonical if canonical else tool)
 
-        return cfg.get_tool_dir(tool, force_mode=force_mode)
+        return cfg.get_tool_dir(tool)

@@ -4,7 +4,6 @@
 
 # Load Controllers
 source "${KOSAIO_DIR}/scripts/controllers/list.sh"
-source "${KOSAIO_DIR}/scripts/controllers/dev.sh"
 source "${KOSAIO_DIR}/scripts/engine/driver_refresh.sh"
 
 function kosaio_router_dispatch() {
@@ -15,10 +14,6 @@ function kosaio_router_dispatch() {
 	case "$ACTION" in
 		"search"|"list")
 			controller_list_handle "$TARGET" "${ARGS[@]}"
-			;;
-
-		"dev-switch")
-			controller_dev_handle "$TARGET" "${ARGS[0]:-}"
 			;;
 
 		"update")

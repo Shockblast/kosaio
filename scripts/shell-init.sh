@@ -45,7 +45,7 @@ kosaio_kos_pivot >/dev/null 2>&1
 
 # --- Environment Management ---
 function kreload() {
-	# 1. Pivot KOS (updates KOS_BASE, PATH, etc.)
+	# 1. Reload KOS environment (updates KOS_BASE, PATH, etc.)
 	if [ "$(type -t kosaio_kos_pivot)" == "function" ]; then
 		kosaio_kos_pivot >/dev/null 2>&1
 	fi
@@ -61,7 +61,7 @@ alias kproj='cd /opt/projects'
 alias kreload='kreload'
 
 # --- Dynamic Prompt (PS1) ---
-# Contextual prompt: [CONTEXT(:BRANCH) : MODE] /path/to/dir #
+# Contextual prompt: [CONTEXT(:BRANCH)] /path/to/dir #
 function _kosaio_set_prompt() {
 	local EXIT="$?"
 	# PS1 requires \[ \] wrappers for non-printing characters
@@ -69,11 +69,9 @@ function _kosaio_set_prompt() {
 	local P_GRAY="\[\033[38;5;242m\]"
 	local P_WHITE="\[\033[38;5;253m\]"
 	local P_PATH="\[\033[38;5;33m\]"
-	
+
 	# Sega Colors (256-bit)
 	local SEGA_ORANGE="\[\033[38;5;208m\]"
-	local SEGA_BLUE="\[\033[38;5;33m\]"
-	local SEGA_RED="\[\033[38;5;196m\]"
 
 	# 1. Determine Context & Path
 	local CONTEXT="KOS"
@@ -85,33 +83,25 @@ function _kosaio_set_prompt() {
 	# 2. Determine Git Status
 	local GIT_INFO=""
 	if command -v git >/dev/null 2>&1; then
-		local BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+		local BRANCH
+		BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
 		if [ -n "$BRANCH" ]; then
 			[ "$BRANCH" == "HEAD" ] && BRANCH=$(git rev-parse --short HEAD 2>/dev/null)
 			GIT_INFO="${P_GRAY}:${P_WHITE}${BRANCH}"
 		fi
 	fi
 
-	# 3. Logo & Mode Configuration (Spiral 🌀)
-	local MODE_COLOR="${SEGA_ORANGE}" # Default: System (US Style)
-	local MODE_TEXT="SYS"
-
-	if [ -f "${KOSAIO_DIR}/data/states/kos_dev" ]; then
-		MODE_COLOR="${SEGA_BLUE}"      # Host/Dev (JP/EU Style)
-		MODE_TEXT="DEV"
-	fi
-
-	# 4. Status Indicator (Power LED 🔻)
+	# 3. Status Indicator (Power LED 🔻)
 	# For unhealthy states we can use a different emoji or just stay red.
 	local LED_SYMBOL="🔻"
 	[ $EXIT -ne 0 ] && LED_SYMBOL="🛑"
 
 	# Construction: Two-Line HUD (Compact Style)
-	# Line 1: 🌀 [CONTEXT:BRANCH : MODE] /path/to/dir
+	# Line 1: 🌀 [CONTEXT:BRANCH] /path/to/dir
 	# Line 2: 🔻 ➜ command
-	local LINE1="🌀 ${P_GRAY}[${P_WHITE}${CONTEXT}${GIT_INFO}${P_GRAY} : ${MODE_COLOR}${MODE_TEXT}${P_GRAY}] ${P_PATH}\w${P_RESET}"
-	local LINE2="${LED_SYMBOL}  ${MODE_COLOR}➜${P_RESET} "
-	
+	local LINE1="🌀 ${P_GRAY}[${P_WHITE}${CONTEXT}${GIT_INFO}${P_GRAY}] ${P_PATH}\w${P_RESET}"
+	local LINE2="${LED_SYMBOL}  ${SEGA_ORANGE}➜${P_RESET} "
+
 	PS1="\n${LINE1}\n${LINE2}"
 }
 PROMPT_COMMAND=_kosaio_set_prompt

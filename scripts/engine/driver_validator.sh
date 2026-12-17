@@ -56,11 +56,5 @@ function kosaio_validate_get_target_type() {
 # Utility: Get tool path (delegates to Python)
 function kosaio_validate_get_tool_path() {
 	local tool="$1"
-	local mode="${2:-}"
-
-	if [ -n "$mode" ]; then
-		python3 "$ENGINE_PY" get_tool_path "$tool" --mode "$mode"
-	else
-		python3 "$ENGINE_PY" get_tool_path "$tool"
-	fi
+	python3 "$ENGINE_PY" get_tool_path "$tool"
 }

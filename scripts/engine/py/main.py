@@ -115,7 +115,7 @@ def cmd_get_tool_path(args):
     Get the resolved path for a tool.
     This is the single source of truth for path resolution.
     """
-    path = ValidatorService.get_tool_path(args.tool, args.mode)
+    path = ValidatorService.get_tool_path(args.tool)
     print(path)
     sys.exit(0)
 
@@ -153,7 +153,7 @@ def cmd_get_installed_ids(args):
     installed_ids = []
     for m in results:
         status = StatusService.get_status_data(m.id, m.type)
-        if status["c_inst"] == "o" or status["h_inst"] == "o":
+        if status["inst"] == "o":
             installed_ids.append(m.id)
     print(" ".join(installed_ids))
     sys.exit(0)
@@ -223,7 +223,6 @@ def main():
     # Get Tool Path Command (NEW - Single Source of Truth)
     p_path = subparsers.add_parser("get_tool_path")
     p_path.add_argument("tool", help="Tool ID (e.g., kos, kos-ports, dcload-ip)")
-    p_path.add_argument("--mode", "-m", choices=["dev", "sys"], default=None, help="Force dev or sys mode")
     p_path.set_defaults(func=cmd_get_tool_path)
 
     # Get Manifest Path Command (NEW - Single Source of Truth)

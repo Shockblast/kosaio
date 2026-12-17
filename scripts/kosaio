@@ -21,18 +21,6 @@ if [ -z "${KOSAIO_DIR:-}" ] || [ ! -d "${KOSAIO_DIR}/scripts" ]; then
 fi
 ENGINE_DIR="${KOSAIO_DIR}/scripts/engine"
 
-# --- Hot Action Flag Parsing (Early Detection) ---
-# We parse these before loading env.sh to ensure correct path resolution
-CLEAN_ARGS=()
-for arg in "$@"; do
-	case "$arg" in
-		--dev-host|-H) export KOSAIO_DEV_MODE=1 ;;
-		--dev-cont|--dev-container|-C) export KOSAIO_DEV_MODE=0 ;;
-		*) CLEAN_ARGS+=("$arg") ;;
-	esac
-done
-set -- "${CLEAN_ARGS[@]}"
-
 # Load essential UI and Environment
 source "${KOSAIO_DIR}/scripts/common/env.sh"
 source "${KOSAIO_DIR}/scripts/common/kos_env.sh"
@@ -72,11 +60,6 @@ function show_usage() {
 	
 	echo -e "${C_BOLD}USAGE:${C_RESET}"
 	echo -e "  ${C_BLUE}kosaio${C_RESET} ${C_CYAN}<action>${C_RESET} ${C_YELLOW}[target/query]${C_RESET} ${C_GRAY}[flags]${C_RESET}\n"
-	
-	echo -e "${C_BOLD}HOT ACTIONS (Transient Overrides):${C_RESET}"
-	printf "  ${C_CYAN}%-12s${C_RESET} %s\n" "--dev-host" "Force 'Host' mode for this command only (-H)"
-	printf "  ${C_CYAN}%-12s${C_RESET} %s\n" "--dev-cont" "Force 'Container' mode for this command only (-C)"
-	echo ""
 
 	echo -e "${C_BOLD}DISCOVERY:${C_RESET}"
 	local lrow="${C_CYAN}%-12s${C_RESET} ${C_YELLOW}%-15s${C_RESET}"
@@ -104,12 +87,10 @@ function show_usage() {
 	echo ""
 
 	echo -e "${C_BOLD}SYSTEM WORKFLOW:${C_RESET}"
-	printf "  ${lrow} %s\n" "dev-switch" "<id> [mode]" "Toggle between CONTAINER and HOST mode"
-	printf "  ${C_GRAY}%-28s %s${C_RESET}\n" "" "(Note: Ports follow 'kos-ports' collection)"
 	printf "  ${lrow} %s\n" "create-proj" "<name>" "Initialize a new project folder"
 	printf "  ${lrow} %s\n" "install-deps" "system" "Install core SDK dependencies (GCC, Make, etc)"
 	printf "  ${lrow} %s\n" "self-update" "" "Update KOSAIO framework and scripts"
-	printf "  ${C_YELLOW}%-12s${C_RESET} %-15s %s\n" "kreload" "" "Unified hot-swap of Environment & Terminal"
+	printf "  ${C_YELLOW}%-12s${C_RESET} %-15s %s\n" "kreload" "" "Reload KOS Environment & Terminal"
 	echo ""
 	echo ""
 	exit 1

@@ -5,14 +5,13 @@
 # State files live in ${KOSAIO_STATE_DIR} (default: ${KOSAIO_DIR}/data/states).
 # Organized by scope (subdir):
 #   container/<tool>  → kosaio successfully built/installed this tool in the container
-#   host/<tool>       → user activated `kosaio dev <tool> host` (workspace mode)
 #   broken/<tool>     → install attempt failed, requires re-running
 
 # --- Paths ---
 
 : "${KOSAIO_STATE_DIR:=${KOSAIO_DIR:-/opt/kosaio}/data/states}"
 export KOSAIO_STATE_DIR
-export KOSAIO_STATE_SCOPES=(container host broken)
+export KOSAIO_STATE_SCOPES=(container broken)
 
 # --- Helpers ---
 

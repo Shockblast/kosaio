@@ -246,11 +246,7 @@ function kosaio_git_clone() {
 
 	local full_clone=0
 
-	if [ "${KOSAIO_DEV_MODE:-}" == "1" ]; then
-		full_clone=1
-	elif [[ -n "$target" ]] && [[ "$target" == "${KOSAIO_DEV_ROOT:-}"* ]]; then
-		full_clone=1
-	elif [ "$is_recursive" -eq 1 ]; then
+	if [ "$is_recursive" -eq 1 ]; then
 		# Submodules often fail with --depth=1
 		full_clone=1
 	fi

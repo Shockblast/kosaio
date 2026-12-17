@@ -20,7 +20,7 @@ Dos capas que se comunican por CLI:
 ### Patrón "Overlord"
 
 `scripts/kosaio` **no contiene lógica de negocio**. Solo:
-1. Resuelve `KOSAIO_DIR` y parsea hot-flags (`--dev-host`/`--dev-cont`).
+1. Resuelve `KOSAIO_DIR`.
 2. Carga `scripts/common/env.sh`, UI, deps, errors y utilidades.
 3. Carga drivers y el router.
 4. Despacha a `kosaio_router_dispatch` en `scripts/controllers/router.sh`.
@@ -58,7 +58,7 @@ kosaio/
 ├── configs/                 # Configs de kos-chain (kos-v2/v3-dreamcast.cfg, aica.cfg, apt)
 ├── docker/Dockerfile        # Imagen (Ubuntu 24.04 + provision.sh)
 ├── basic-project/           # Plantilla para `kosaio create-project`
-├── docs/                    # ARCHITECTURE.md, DEVELOPMENT_WORKFLOW.md, etc.
+├── docs/                    # ARCHITECTURE.md, TERMINAL_HUD.md, etc.
 ├── assets/                  # Banners/imágenes
 ├── data/                    # Estado en runtime (ver abajo)
 └── scripts/
@@ -103,7 +103,7 @@ Cada herramienta instalable se define en `scripts/registry/`:
 
 Ejemplo: `kosaio install libpng`
 
-1. `scripts/kosaio` inicia env, hot-flags y carga todo.
+1. `scripts/kosaio` inicia env y carga todo.
 2. `router.sh` identifica `install`/`libpng` → `_router_handle_lifecycle`.
 3. `driver_validator.sh` → Python `validate_target libpng --action install` → tipo = `port`.
 4. Router despacha a `ports_install` (`engine/ports/core.sh`).
@@ -112,24 +112,19 @@ Ejemplo: `kosaio install libpng`
 
 Para `kosaio install kos` el target es `tool`/`core` → `kosaio_manager_execute` (flujo registry).
 
-## Estado y modos (Container vs Host)
+## Estado
 
-- **CONTAINER (System)**: herramienta instalada dentro de la imagen. Marca: `data/states/container/<tool>`.
-- **HOST (Workspace)**: fuente/binarios en `$PROJECTS_DIR/kosaio-dev/<tool>` (visible en el host). Marca: `data/states/host/<tool>`.
+- **`data/states/container/<tool>`**: herramienta instalada dentro del contenedor/imagen.
 - **`data/states/broken/<tool>`**: instalación fallida.
-- `kosaio dev-switch <tool> host|container` alterna el modo (crea/borra la marca `host/`). Las marcas se gestionan con `kosaio_state_set/unset/get/list` de `scripts/common/state.sh`.
-- **Hot flags**: `kosaio --dev-host <cmd>` (`-H`) o `--dev-cont <cmd>` (`-C`) fuerzan el modo solo para ese comando vía `KOSAIO_DEV_MODE`.
-- **Regla de ports**: no se puede hacer `dev-switch` de un port individual; solo `kos-ports` como colección.
-- **Resolución de rutas**: si un tool está en modo dev → `dev_root/<tool>`; si no, para los "holy list" (`kos`, `kos-ports`, `sh-elf`, `arm-eabi`, `bin`) → `$DREAMCAST_SDK/<tool>`; resto → `data/repos/<tool>`. Todo esto vive en `Config.get_tool_dir` (`py/core/config.py`) y su fallback en `env.sh`.
+- Las marcas se gestionan con `kosaio_state_set/unset/get/list` de `scripts/common/state.sh`.
+- **Resolución de rutas**: para los "holy list" (`kos`, `kos-ports`, `sh-elf`, `arm-eabi`, `bin`) → `$DREAMCAST_SDK/<tool>`; resto → `data/repos/<tool>`. Todo esto vive en `Config.get_tool_dir` (`py/core/config.py`) y su fallback en `env.sh`.
 
 ## Variables de entorno importantes
 
 - `KOSAIO_DIR` → raíz del repo (en contenedor: `/opt/kosaio`).
 - `DREAMCAST_SDK` → `/opt/toolchains/dc`.
 - `PROJECTS_DIR` / `PROJECTS_HOST_DIR` → raíz de proyectos del usuario.
-- `KOSAIO_DEV_ROOT` → `${PROJECTS_DIR}/kosaio-dev`.
 - `KOS_DIR`, `KOS_PORTS`, `KOS_BASE`, `KOSAIO_BIN_PATH`, `KOSAIO_MK`.
-- `KOSAIO_DEV_MODE` → `1`=host, `0`=container (hot flags).
 - `KOSAIO_AUTO_STASH` → activa/desactiva auto-stash en updates (`false` lo desactiva).
 - `KOSAIO_NON_INTERACTIVE=1` → sin prompts (CI). `KOSAIO_BULK_UPDATE=1` → update masivo.
 - `KOSAIO_CLEAN_AFTER`, `KOSAIO_LOG_MODE`, `KOSAIO_BRANCH`.
@@ -168,7 +163,6 @@ Para `kosaio install kos` el target es `tool`/`core` → `kosaio_manager_execute
 ## Referencias de documentación
 
 - `docs/ARCHITECTURE.md` — diseño del sistema, SSoT, estructura.
-- `docs/DEVELOPMENT_WORKFLOW.md` — guía de modo híbrido.
 - `docs/TERMINAL_HUD.md` — prompt y helpers de la shell.
 - `readme.md` — documentación de usuario (herramientas, comandos, SDL, auto-stash).
 - `docs/FUTURE_IDEAS.md` — herramientas candidatas.

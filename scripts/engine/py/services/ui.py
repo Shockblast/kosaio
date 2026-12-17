@@ -176,8 +176,8 @@ class UI:
         return "\n".join(output)
 
     @staticmethod
-    def status_pill(installed: Union[str, bool], is_active: bool) -> str:
-        char = "x"
+    def status_pill(installed: Union[str, bool]) -> str:
+        char = "X"
         color = UI.GRAY
 
         if installed == "o" or installed is True:
@@ -190,30 +190,7 @@ class UI:
             char = "!"
             color = UI.RED
 
-        m_char = "*" if is_active else " "
-        pill = f"[{char}{m_char}]"
-
-        if is_active:
-            return f"{color}{UI.BOLD}{pill}{UI.RESET}"
-        else:
-            return f"{color}{pill}{UI.RESET}"
-
-    @staticmethod
-    def active_pill(installed: Union[str, bool], prefix: str) -> str:
-        char = "X"
-        color = UI.GRAY
-
-        if installed == "o" or installed is True:
-            char = "✓"
-            color = UI.GREEN
-        elif installed == "c":
-            char = "S"
-            color = UI.BLUE
-        elif installed == "!":
-            char = "!"
-            color = UI.RED
-
-        pill = f"[{prefix}{char}]"
+        pill = f"[{char}]"
         return f"{color}{UI.BOLD}{pill}{UI.RESET}"
 
     @staticmethod
