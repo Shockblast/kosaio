@@ -43,6 +43,8 @@ PROJECTS_HOST_DIR=""
 TOOL=""
 CONTAINER_NAME="${CONTAINER_NAME:-kosaio}"
 IMAGE_NAME="shockblast/kosaio"
+KOSAIO_RC_BEGIN="# >>> kosaio host integration >>>"
+KOSAIO_RC_END="# <<< kosaio host integration <<<"
 
 # --- Functions ---
 
@@ -57,6 +59,8 @@ function show_help() {
 	echo -e "  ${C_CYAN}--rebuild, -r${NC}    Force rebuild of the Docker image"
 	echo -e "  ${C_CYAN}--status, -s${NC}     Show current host-side installation status"
 	echo -e "  ${C_CYAN}--doctor, -d${NC}     Verify host-side dependencies and configuration"
+	echo -e "  ${C_CYAN}--path-add${NC}       Add KOSAIO to PATH in your shell rc"
+	echo -e "  ${C_CYAN}--path-remove${NC}    Remove KOSAIO from PATH in your shell rc"
 	echo -e "  ${C_CYAN}--help, -h${NC}       Show this help message\n"
 	exit 0
 }
@@ -83,6 +87,88 @@ function check_container_tool() {
 	export TOOL
 }
 
+function detect_shell_rc() {
+	local shell_name="${SHELL:-}"
+	shell_name="${shell_name##*/}"
+
+	case "$shell_name" in
+		zsh)
+			# Covers plain zsh and oh-my-zsh (both source ~/.zshrc).
+			echo "${HOME}/.zshrc"
+			;;
+		bash)
+			echo "${HOME}/.bashrc"
+			;;
+		*)
+			echo "${HOME}/.profile"
+			;;
+	esac
+}
+
+function _strip_kosaio_rc_block() {
+	local rc_file="$1"
+	[ -f "$rc_file" ] || return 0
+
+	local tmp_file
+	tmp_file="$(mktemp)" || return 1
+	awk -v begin="$KOSAIO_RC_BEGIN" -v end="$KOSAIO_RC_END" '
+		$0 == begin { skip=1; next }
+		$0 == end { skip=0; next }
+		!skip { print }
+	' "$rc_file" > "$tmp_file"
+	mv "$tmp_file" "$rc_file"
+}
+
+function install_path_integration() {
+	local rc_file shell_name escaped_dir quoted_dir
+	rc_file="$(detect_shell_rc)"
+	shell_name="${SHELL:-unknown}"
+	shell_name="${shell_name##*/}"
+
+	if [ "$shell_name" != "zsh" ] && [ "$shell_name" != "bash" ]; then
+		log_warn "Unsupported shell '${shell_name}': writing POSIX block to ${rc_file}."
+	fi
+
+	if [ ! -f "$rc_file" ]; then
+		touch "$rc_file" || { log_error "Cannot create shell config: ${rc_file}"; return 1; }
+	fi
+
+	_strip_kosaio_rc_block "$rc_file" || { log_error "Cannot update ${rc_file}"; return 1; }
+
+	escaped_dir="${KOSAIO_HOST_DIR//\\/\\\\}"
+	escaped_dir="${escaped_dir//\"/\\\"}"
+	escaped_dir="${escaped_dir//\$/\\\$}"
+	escaped_dir="${escaped_dir//\`/\\\`}"
+	quoted_dir="\"${escaped_dir}\""
+
+	{
+		echo ""
+		echo "$KOSAIO_RC_BEGIN"
+		echo "# Managed by kosaio-setup.sh"
+		echo "KOSAIO_HOST_DIR=${quoted_dir}"
+		echo "if [ -f \"\${KOSAIO_HOST_DIR}/scripts/host/shell.sh\" ]; then"
+		echo "	. \"\${KOSAIO_HOST_DIR}/scripts/host/shell.sh\""
+		echo "fi"
+		echo "$KOSAIO_RC_END"
+	} >> "$rc_file"
+
+	log_success "KOSAIO host PATH integration installed in ${rc_file}."
+	log_info "Reload with: source ${rc_file} (or open a new terminal)."
+}
+
+function remove_path_integration() {
+	local rc_file
+	rc_file="$(detect_shell_rc)"
+
+	if [ ! -f "$rc_file" ] || ! grep -Fq "$KOSAIO_RC_BEGIN" "$rc_file"; then
+		log_info "KOSAIO host PATH integration not present in ${rc_file}."
+		return 0
+	fi
+
+	_strip_kosaio_rc_block "$rc_file" || { log_error "Cannot update ${rc_file}"; return 1; }
+	log_success "Removed KOSAIO host PATH integration from ${rc_file}."
+}
+
 function status_check() {
 	check_container_tool || return 1
 	log_info --draw-line "KOSAIO Host Status"
@@ -107,6 +193,20 @@ function status_check() {
 	fi
 
 	[ -f "./kosaio-shell" ] && printf "  %-20s: ${C_GREEN}OK${NC}\n" "Shell Helper" || printf "  %-20s: ${C_RED}MISSING${NC}\n" "Shell Helper"
+
+	if [ -x "${KOSAIO_HOST_DIR}/kosaio" ]; then
+		printf "  %-20s: ${C_GREEN}OK${NC}\n" "Host Wrapper"
+	else
+		printf "  %-20s: ${C_RED}MISSING${NC}\n" "Host Wrapper"
+	fi
+
+	local rc_file
+	rc_file="$(detect_shell_rc)"
+	if [ -f "$rc_file" ] && grep -Fq "$KOSAIO_RC_BEGIN" "$rc_file"; then
+		printf "  %-20s: ${C_GREEN}OK${NC} (%s)\n" "PATH Integration" "$rc_file"
+	else
+		printf "  %-20s: ${C_YELLOW}MISSING${NC} (run --path-add)\n" "PATH Integration"
+	fi
 	echo ""
 }
 
@@ -130,7 +230,9 @@ function uninstall_kosaio() {
 	fi
 
 	[ -f "./kosaio-shell" ] && rm "./kosaio-shell" && log_info "Removed kosaio-shell helper."
-	
+
+	remove_path_integration || true
+
 	log_info "Checking local state..."
 	if [ -d "${HOME}/.kosaio" ]; then
 		log_warn "Do you want to remove local cache/state in ${HOME}/.kosaio? (y/n)"
@@ -226,11 +328,15 @@ function create_helper_script() {
 ${TOOL} exec -it ${CONTAINER_NAME} /bin/bash --rcfile /opt/kosaio/scripts/shell-init.sh
 EOF
 	chmod +x "${shell_helper}"
-	
+
+	[ -f "${KOSAIO_HOST_DIR}/kosaio" ] && chmod +x "${KOSAIO_HOST_DIR}/kosaio"
+
 	echo ""
 	log_info "KOSAIO environment is ready!"
 	echo -e "You can now enter the container by running:"
 	echo -e "  ${C_CYAN}./kosaio-shell${NC}"
+	echo -e "Or use the host CLI directly (after reloading your shell):"
+	echo -e "  ${C_CYAN}kosaio list${NC}"
 	echo ""
 }
 
@@ -293,22 +399,25 @@ function main() {
 			--rebuild|-r)   action="install"; force_rebuild=1 ;;
 			--status|-s)    action="status" ;;
 			--doctor|-d)    action="doctor" ;;
+			--path-add|--add-path)       action="path_add" ;;
+			--path-remove|--remove-path) action="path_remove" ;;
 			--help|-h)      show_help ;;
 			*) log_error "Unknown option: $1"; show_help ;;
 		esac
 		shift
 	done
 
-	# Always load config and check tool for any management action
+	# Load config for management actions
 	load_config
-	check_container_tool || return 1
 
 	case "$action" in
 		"install")
+			check_container_tool || return 1
 			configure_paths
 			build_image "$force_rebuild"
 			create_container
 			create_helper_script
+			install_path_integration
 			;;
 		"uninstall")
 			uninstall_kosaio
@@ -318,6 +427,12 @@ function main() {
 			;;
 		"doctor")
 			doctor_check
+			;;
+		"path_add")
+			install_path_integration
+			;;
+		"path_remove")
+			remove_path_integration
 			;;
 	esac
 }

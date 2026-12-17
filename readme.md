@@ -83,6 +83,40 @@ The easiest way to set up your environment is using the assistant script. It wil
 > [!TIP]
 > This method mounts your local KOSAIO folder into the container, allowing you to edit scripts on your host and see changes instantly inside Podman/Docker.
 
+### Host CLI Wrapper
+
+The setup adds this repository to your `PATH` through a marked block in your shell rc:
+
+| Shell | RC file |
+| --- | --- |
+| bash | `~/.bashrc` |
+| zsh / oh-my-zsh | `~/.zshrc` |
+| other POSIX shells | `~/.profile` (with a warning) |
+
+Reload your shell (`source ~/.bashrc`, `source ~/.zshrc`, or open a new terminal) and use `kosaio` directly from the host:
+
+```bash
+kosaio list
+kosaio install sh4zam
+```
+
+The `./kosaio` wrapper:
+- Forwards all arguments to the `kosaio` command inside the container and preserves its exit code.
+- Auto-starts the container if it is stopped; if it does not exist, prints an error telling you to run `kosaio-setup.sh`.
+- Reads `kosaio.cfg` for `TOOL` and `CONTAINER_NAME`, and resolves the real `/opt/projects` mount from the container. If `PROJECTS_HOST_DIR` in `kosaio.cfg` differs from the container mount, it warns and uses the container mount.
+- Maps your current directory to `/opt/projects/...` when you are inside `PROJECTS_HOST_DIR`, or uses `/opt/projects` when launched from elsewhere.
+- Attaches `-i`/`-t` only when appropriate for the terminal.
+
+Manage the PATH integration:
+
+```bash
+./kosaio-setup.sh --path-add     # install/update the rc block
+./kosaio-setup.sh --path-remove  # remove the rc block
+./kosaio-setup.sh --status       # show Host Wrapper and PATH Integration status
+```
+
+When the rc block is loaded, the shell helpers `kosaio_path_add` and `kosaio_path_remove` add or remove the repository from `PATH` in the current shell. `./kosaio-shell` is still available if you want to enter the container interactively.
+
 ### First Steps
 The first SDK you need to install is KallistiOS (KOS). It is a long process, so be prepared for a break! The installation follows 4 stages: clone the source, optionally configure it, build the compiler toolchain, and finally build KOS itself.
 

@@ -52,6 +52,7 @@ Los `driver_*.sh` en `scripts/engine/` son los adaptadores que envuelven estas l
 ```
 kosaio/
 ├── kosaio-setup.sh          # Setup del host (build imagen + crea contenedor)
+├── kosaio                   # Wrapper host: reenvía comandos al contenedor
 ├── kosaio-shell             # Helper para entrar al contenedor (generado)
 ├── kosaio.cfg(.template)    # Config del host (PROJECTS_HOST_DIR, TOOL)
 ├── readme.md                # Documentación de usuario
@@ -65,8 +66,9 @@ kosaio/
     ├── kosaio               # Entry point (Overlord)
     ├── shell-init.sh        # Inicializa la shell del contenedor (prompt HUD, kreload)
     ├── provision.sh         # Provisiona el contenedor (deps, dirs, permisos)
+    ├── host/shell.sh        # Integración shell del host (PATH add/remove)
     ├── common/              # Librerías Bash compartidas (env, ui, git_utils, state, ...)
-    ├── controllers/         # Despachadores: router.sh, list.sh, dev.sh, tool.sh
+    ├── controllers/         # Despachadores: router.sh, list.sh, tool.sh
     ├── engine/
     │   ├── driver_*.sh      # Bridges Bash→Python (manager, validator, health, search, refresh)
     │   ├── diagnostics/     # self.sh, system.sh (checks)

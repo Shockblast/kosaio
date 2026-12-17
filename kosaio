@@ -1,0 +1,119 @@
+#!/bin/bash
+set -Eeuo pipefail
+# KOSAIO host wrapper
+# Forwards kosaio commands to the KOSAIO container from the host shell.
+
+# Resolve KOSAIO host repo directory (follow symlinks)
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+	DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+	SOURCE="$(readlink "$SOURCE")"
+	[[ "$SOURCE" != /* ]] && SOURCE="${DIR}/${SOURCE}"
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+KOSAIO_HOST_DIR="$SCRIPT_DIR"
+
+# --- Load host configuration ---
+CONFIG_FILE="${KOSAIO_HOST_DIR}/kosaio.cfg"
+TOOL=""
+CONTAINER_NAME="kosaio"
+PROJECTS_HOST_DIR=""
+
+if [ -f "$CONFIG_FILE" ]; then
+	while IFS='=' read -r key value; do
+		[[ "$key" =~ ^[[:space:]]*# ]] && continue
+		key="${key//[[:space:]]/}"
+		[[ -z "$key" ]] && continue
+
+		value="${value#"${value%%[![:space:]]*}"}"
+		value="${value%"${value##*[![:space:]]}"}"
+		value="${value%\"}"
+		value="${value#\"}"
+		value="${value%\'}"
+		value="${value#\'}"
+
+		case "$key" in
+			PROJECTS_HOST_DIR) PROJECTS_HOST_DIR="$value" ;;
+			TOOL)              TOOL="$value" ;;
+			CONTAINER_NAME)    CONTAINER_NAME="$value" ;;
+		esac
+	done < "$CONFIG_FILE"
+fi
+
+CONTAINER_NAME="${CONTAINER_NAME:-kosaio}"
+
+if [ -z "$TOOL" ]; then
+	if command -v podman >/dev/null 2>&1; then
+		TOOL="podman"
+	elif command -v docker >/dev/null 2>&1; then
+		TOOL="docker"
+	else
+		echo "Error: neither podman nor docker was found in PATH." >&2
+		exit 1
+	fi
+fi
+
+if ! command -v "$TOOL" >/dev/null 2>&1; then
+	echo "Error: container tool '${TOOL}' was not found in PATH." >&2
+	exit 1
+fi
+
+CFG_PROJECTS_HOST_DIR="${PROJECTS_HOST_DIR}"
+
+# --- Ensure container exists ---
+if ! "$TOOL" ps -a --format '{{.Names}}' 2>/dev/null | grep -Fxq "$CONTAINER_NAME"; then
+	echo "Error: KOSAIO container '${CONTAINER_NAME}' not found." >&2
+	echo "Run '${KOSAIO_HOST_DIR}/kosaio-setup.sh' to create it." >&2
+	exit 1
+fi
+
+# Resolve the real /opt/projects mount from the container (authoritative)
+MOUNT_SOURCE=$("$TOOL" inspect -f '{{range .Mounts}}{{if eq .Destination "/opt/projects"}}{{.Source}}{{end}}{{end}}' "$CONTAINER_NAME" 2>/dev/null || true)
+if [ -z "$MOUNT_SOURCE" ] || [ ! -d "$MOUNT_SOURCE" ]; then
+	echo "Error: container '${CONTAINER_NAME}' has no valid /opt/projects mount." >&2
+	echo "Recreate it with '${KOSAIO_HOST_DIR}/kosaio-setup.sh --rebuild'." >&2
+	exit 1
+fi
+
+PROJECTS_HOST_DIR="$(cd -P "$MOUNT_SOURCE" >/dev/null 2>&1 && pwd)"
+
+if [ -n "$CFG_PROJECTS_HOST_DIR" ]; then
+	CFG_RESOLVED="$(cd -P "$CFG_PROJECTS_HOST_DIR" >/dev/null 2>&1 && pwd || printf '%s' "$CFG_PROJECTS_HOST_DIR")"
+	if [ "$CFG_RESOLVED" != "$PROJECTS_HOST_DIR" ]; then
+		echo "Warning: kosaio.cfg PROJECTS_HOST_DIR (${CFG_RESOLVED}) differs from container mount (${PROJECTS_HOST_DIR})." >&2
+		echo "Using the container mount; recreate the container with kosaio-setup.sh to sync them." >&2
+	fi
+fi
+
+HOST_PWD="$(pwd -P)"
+
+# --- Map host cwd to container path ---
+if [ "$HOST_PWD" = "$PROJECTS_HOST_DIR" ]; then
+	CONTAINER_CWD="/opt/projects"
+elif [[ "$HOST_PWD" == "$PROJECTS_HOST_DIR"/* ]]; then
+	REL_PATH="${HOST_PWD#"$PROJECTS_HOST_DIR"}"
+	CONTAINER_CWD="/opt/projects${REL_PATH}"
+else
+	CONTAINER_CWD="/opt/projects"
+fi
+
+# --- Ensure container is running ---
+RUNNING=$("$TOOL" inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null || echo "false")
+if [ "$RUNNING" != "true" ]; then
+	if [ -t 2 ]; then
+		echo "Starting KOSAIO container '${CONTAINER_NAME}'..." >&2
+	fi
+	"$TOOL" start "$CONTAINER_NAME" >/dev/null
+fi
+
+# --- Execute inside container ---
+EXEC_ARGS=()
+if [ -t 0 ]; then
+	EXEC_ARGS+=(-i)
+fi
+if [ -t 1 ]; then
+	EXEC_ARGS+=(-t)
+fi
+
+exec "$TOOL" exec "${EXEC_ARGS[@]}" -w "$CONTAINER_CWD" "$CONTAINER_NAME" \
+	/opt/kosaio/scripts/kosaio "$@"
