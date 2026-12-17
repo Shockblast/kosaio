@@ -12,7 +12,7 @@ KOSAIO provides a unified workspace for Dreamcast homebrew development, managing
 
 *   **Integrated Environment**: Comes with KOS and essential tools pre-configured.
 *   **Hot Swap Mode**: Switch any tool between Container (system) and Host (workspace) individually with `dev-switch`. Libraries follow a collection-first model via `kos-ports`.
-*   **ARM & AICAOS Ready**: Full support for building custom sound drivers with automated ARM toolchain patching.
+*   **ARM Ready**: Full support for building the ARM toolchain with automated patching.
 *   **Smart Dashboard**: Use `kosaio list` to see installed tools and active mode.
 *   **Unified Workspace**: Develop on your Host OS while compiling inside the container.
 *   **Terminal HUD**: A dynamic prompt showing your current region and system health.
@@ -33,7 +33,6 @@ You can install these tools with kosaio:
 | **mkdcdisc**      | Creates self-booting CDI disc images, compatible with emulators and CD-R burning.                    |
 | **mksdiso**       | Creates ISO images for SD loaders like GDEmu.                                                       |
 | **img4dc**        | Tools for working with Dreamcast disc images (CDI/MDS).                                             |
-| **AICAOS**        | Dedicated Operating System for the AICA (ARM7) Sound Chip.                                          |
 | **libdreamroq**   | RoQ playback library for Dreamcast (cross-compiled with the KOS toolchain, installed into `${KOS_BASE}/addons`). |
 | **mame**          | Multi-purpose emulation framework (configured for Dreamcast).                                       |
 | **SDL2**          | SDL2 kosaio custom build (64-bit, compiles from source to `/opt/kosaio/data/lib/sdl2/64/`).            |

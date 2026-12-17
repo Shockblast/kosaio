@@ -39,7 +39,7 @@ kosaio/
 │   │   └── driver_*.sh     # Native Drivers (Bridges)
 │   └── registry/           # Tool Manifests
 │       ├── tools/          # Manifests (*.tool) declaring KOSAIO_TOOL_* vars
-│       ├── hooks/          # Per-tool hooks (kos.sh, aicaos.sh, ...)
+│       ├── hooks/          # Per-tool hooks (kos.sh, kos-chain.sh, ...)
 │       ├── cfg/            # Default configs (*.cfg.default)
 │       ├── patches/        # Tool-specific source patches
 │       └── process-standard.sh  # Generic template (drives install/update/build)

@@ -5,7 +5,7 @@ Patches are stored alongside each tool in `scripts/registry/patches/<tool>/`.
 
 ## kos-chain
 
-Patches that modify the official `dc-chain` scripts to enable features required by modern libraries like AICAOS.
+Patches that modify the official `dc-chain` scripts to enable ARM toolchain features for the AICA (SPU) sound subsystem.
 
 Applied to `kos/utils/dc-chain/scripts/`.
 

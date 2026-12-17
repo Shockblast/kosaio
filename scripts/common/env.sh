@@ -131,7 +131,7 @@ function kosaio_get_tool_dir() {
 		final_path="${KOSAIO_DEV_ROOT}/${tool}"
 	else
 		case "$tool" in
-			kos|kos-ports|sh-elf|arm-eabi|aicaos|bin)
+			kos|kos-ports|sh-elf|arm-eabi|bin)
 				final_path="${DREAMCAST_SDK}/${tool}"
 				;;
 			*)

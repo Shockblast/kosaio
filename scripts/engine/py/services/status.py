@@ -60,7 +60,7 @@ class StatusService:
 
     # --- Internal helpers ---
 
-    _HOLY_LIST = {"kos", "kos-ports", "sh-elf", "arm-eabi", "aicaos", "bin", "toolchain"}
+    _HOLY_LIST = {"kos", "kos-ports", "sh-elf", "arm-eabi", "bin", "toolchain"}
 
     @staticmethod
     def _resolve_bases(item_id: str):
@@ -137,32 +137,9 @@ class StatusService:
 
         return c_inst, h_inst
 
-    @staticmethod
-    def _check_aicaos(c_base: Path, h_base: Path, c_inst, h_inst):
-        kos_c = cfg.sdk_root / "kos"
-        aica_lib_c = kos_c / "addons" / "lib" / "dreamcast" / "libaicaos.a"
-        if aica_lib_c.exists():
-            c_inst = True
-        elif c_base.exists():
-            c_inst = "c"
-        else:
-            c_inst = False
-
-        h_drv = h_base / "arm" / "aicaos.drv"
-        h_lib = h_base / "libaicaos.a"
-        if h_drv.exists() and h_lib.exists():
-            h_inst = True
-        elif h_base.exists():
-            h_inst = "c"
-        else:
-            h_inst = False
-
-        return c_inst, h_inst
-
     _SPECIAL_CASES = {
         "toolchain": _check_toolchain,
         "kos": _check_kos,
-        "aicaos": _check_aicaos,
     }
 
     @staticmethod
@@ -194,7 +171,7 @@ class StatusService:
                 h_inst = "!"
             else:
                 c_inst = "!"
-        elif is_host_active and item_id in {"kos", "kos-ports", "aicaos"} and h_inst is False:
+        elif is_host_active and item_id in {"kos", "kos-ports"} and h_inst is False:
             h_inst = "!"
         return c_inst, h_inst
 

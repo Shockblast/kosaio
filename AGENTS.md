@@ -120,7 +120,7 @@ Para `kosaio install kos` el target es `tool`/`core` → `kosaio_manager_execute
 - `kosaio dev-switch <tool> host|container` alterna el modo (crea/borra la marca `host/`). Las marcas se gestionan con `kosaio_state_set/unset/get/list` de `scripts/common/state.sh`.
 - **Hot flags**: `kosaio --dev-host <cmd>` (`-H`) o `--dev-cont <cmd>` (`-C`) fuerzan el modo solo para ese comando vía `KOSAIO_DEV_MODE`.
 - **Regla de ports**: no se puede hacer `dev-switch` de un port individual; solo `kos-ports` como colección.
-- **Resolución de rutas**: si un tool está en modo dev → `dev_root/<tool>`; si no, para los "holy list" (`kos`, `kos-ports`, `sh-elf`, `arm-eabi`, `aicaos`, `bin`) → `$DREAMCAST_SDK/<tool>`; resto → `data/repos/<tool>`. Todo esto vive en `Config.get_tool_dir` (`py/core/config.py`) y su fallback en `env.sh`.
+- **Resolución de rutas**: si un tool está en modo dev → `dev_root/<tool>`; si no, para los "holy list" (`kos`, `kos-ports`, `sh-elf`, `arm-eabi`, `bin`) → `$DREAMCAST_SDK/<tool>`; resto → `data/repos/<tool>`. Todo esto vive en `Config.get_tool_dir` (`py/core/config.py`) y su fallback en `env.sh`.
 
 ## Variables de entorno importantes
 
