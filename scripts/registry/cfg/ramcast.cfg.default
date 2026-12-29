@@ -1,0 +1,15 @@
+# ── Build Configuration: ramcast ───────────────────────
+# ramcast builds with make for the Dreamcast (KOS toolchain).
+# Run `kosaio apply-config ramcast` after changing this file.
+# Run `kosaio reset-config ramcast` to restore defaults.
+# ──────────────────────────────────────────────────────
+
+# Use SH4ZAM optimized memcpy/SQ routines (kos-ports: `kosaio install sh4zam`).
+# Set to "no" to build without SH4ZAM using KOS helpers and C fallbacks.
+KOSAIO_RAMCAST_USE_SH4ZAM="yes"
+
+# Extra make flags passed to ramcast's build, e.g.:
+#   ("RAMCAST_INTERNAL_KB=512")   # bigger debug tracker universe
+#   ("WITH_MEM_LOGGING=yes")      # base-library diagnostics
+KOSAIO_TOOL_ARGS=(
+)
