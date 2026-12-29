@@ -8,8 +8,10 @@
 # Set to "no" to build without SH4ZAM using KOS helpers and C fallbacks.
 KOSAIO_RAMCAST_USE_SH4ZAM="yes"
 
-# Extra make flags passed to ramcast's build, e.g.:
+# Extra make flags passed to ramcast's DC and PC builds, e.g.:
 #   ("RAMCAST_INTERNAL_KB=512")   # bigger debug tracker universe
 #   ("WITH_MEM_LOGGING=yes")      # base-library diagnostics
+# If RAMCAST_INTERNAL_KB is not set here, PC builds default to 512 KB for
+# the debug companion and Dreamcast uses ramcast's stock default (8 KB).
 KOSAIO_TOOL_ARGS=(
 )

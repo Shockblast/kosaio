@@ -34,7 +34,7 @@ You can install these tools with kosaio:
 | **img4dc**        | Tools for working with Dreamcast disc images (CDI/MDS).                                             |
 | **libdreamroq**   | RoQ playback library for Dreamcast (cross-compiled with the KOS toolchain, installed into `${KOS_BASE}/addons`). |
 | **SH4DER-PVR**    | PVR visual effects library for Dreamcast: shadow maps, glow, water, normal maps (requires the `sh4zam` port; custom non-MIT license). |
-| **ramcast**       | Memory manager for Dreamcast homebrew: tagged heap, resettable islands, debug companion and optional SH4ZAM support (requires the `sh4zam` port by default). |
+| **ramcast**       | Memory manager for Dreamcast homebrew: tagged heap, resettable islands, debug companion and optional SH4ZAM support. Also builds Linux 64/32-bit libraries for PC debugging (requires the `sh4zam` port by default). |
 | **mame**          | Multi-purpose emulation framework (configured for Dreamcast).                                       |
 | **SDL2**          | SDL2 kosaio custom build (64-bit, compiles from source to `/opt/kosaio/data/lib/sdl2/64/`).            |
 | **SDL2-32**       | SDL2 kosaio custom build (32-bit, for Dreamcast simulation on PC: `PC_SIMULATE_DC=yes`).                |

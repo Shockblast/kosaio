@@ -1,8 +1,9 @@
 #!/bin/bash
 # scripts/registry/hooks/ramcast.sh
 # Tool hooks for ramcast: build the Dreamcast base/wrap/debug libraries with
-# the KOS toolchain and install them into the KOS sysroot (or addons on older
-# KOS) via the upstream install_dreamcast target.
+# the KOS toolchain and the Linux 64/32-bit host libraries for PC debugging.
+# Dreamcast installs into the KOS sysroot (or addons on older KOS) via
+# install_dreamcast; Linux installs into ${KOSAIO_DIR}/data/{lib,include}.
 # Loaded automatically by helper_loader.sh
 
 kosaio_ramcast_require_kos() {
@@ -96,6 +97,9 @@ kosaio_tool_info() {
 	local tool_dir
 	tool_dir=$(__get_tool_dir)
 	local lib inc_dir
+	local pc_lib="${KOSAIO_DIR}/data/lib/ramcast/64/libramcast_pc.a"
+	local pc32_lib="${KOSAIO_DIR}/data/lib/ramcast/32/libramcast_pc32.a"
+	local pc_inc="${KOSAIO_DIR}/data/include/ramcast"
 
 	lib=$(kosaio_ramcast_find_path \
 		"${KOS_BASE}/sysroot/dreamcast/lib/libramcast_dc.a" \
@@ -105,10 +109,16 @@ kosaio_tool_info() {
 		"${KOS_BASE}/addons/include/ramcast") || true
 
 	local status="${C_RED}Not Installed${C_RESET}"
+	local pc_status="${C_RED}Not Installed${C_RESET}"
 	if [ -n "$lib" ] && [ -n "$inc_dir" ]; then
 		status="${C_GREEN}Installed${C_RESET}"
 	elif [ -f "${tool_dir}/lib/libramcast_dc.a" ]; then
 		status="${C_YELLOW}Compiled (not installed)${C_RESET}"
+	fi
+	if [ -f "$pc_lib" ] && [ -f "$pc32_lib" ] && [ -d "$pc_inc" ]; then
+		pc_status="${C_GREEN}Installed${C_RESET}"
+	elif [ -f "${tool_dir}/lib/libramcast_pc.a" ] || [ -f "${tool_dir}/lib/libramcast_pc32.a" ]; then
+		pc_status="${C_YELLOW}Compiled (not installed)${C_RESET}"
 	fi
 
 	local location="${KOS_BASE}/sysroot/dreamcast"
@@ -116,10 +126,12 @@ kosaio_tool_info() {
 
 	log_box --info "ramcast: Memory Manager for Dreamcast" \
 		"${C_YELLOW}Context:${C_RESET} Tagged heap + resettable islands memory manager for Dreamcast homebrew." \
-		"${C_YELLOW}Status:${C_RESET}  ${status}" \
+		"${C_YELLOW}DC:${C_RESET}      ${status}" \
+		"${C_YELLOW}Linux:${C_RESET}   ${pc_status} (64 + 32-bit, for PC debugging)" \
 		"${C_YELLOW}Source:${C_RESET}  ${tool_dir}" \
-		"${C_YELLOW}Install:${C_RESET} ${location}" \
-		"${C_YELLOW}Usage:${C_RESET}   ${C_CYAN}#include <ramcast/ramcast.h>${C_RESET} + ${C_CYAN}-lramcast_dc${C_RESET}" \
+		"${C_YELLOW}DC path:${C_RESET} ${location}" \
+		"${C_YELLOW}PC path:${C_RESET} ${KOSAIO_DIR}/data/lib/ramcast/{64,32}" \
+		"${C_YELLOW}Usage:${C_RESET}   ${C_CYAN}#include <ramcast/ramcast.h>${C_RESET} + ${C_CYAN}-lramcast_dc${C_RESET} / ${C_CYAN}-lramcast_pc${C_RESET} / ${C_CYAN}-lramcast_pc32${C_RESET}" \
 		"${C_YELLOW}Flags:${C_RESET}   include ${C_CYAN}\$(KOSAIO_MK)/ramcast.mk${C_RESET}"
 }
 
@@ -136,18 +148,44 @@ kosaio_tool_build() {
 		kosaio_ramcast_require_sh4zam || return 1
 	fi
 
-	local make_args=("USE_SH4ZAM=${KOSAIO_RAMCAST_USE_SH4ZAM}")
-	make_args+=("${KOSAIO_TOOL_ARGS[@]}")
+	if ! command -v gcc >/dev/null 2>&1; then
+		log_error "Host gcc not found (needed for the Linux PC builds)."
+		return 1
+	fi
+
+	local dc_args=("USE_SH4ZAM=${KOSAIO_RAMCAST_USE_SH4ZAM}")
+	dc_args+=("${KOSAIO_TOOL_ARGS[@]}")
 
 	log_info --draw-line "Building ramcast (Dreamcast base + wrap + debug)..."
 
-	kosaio_ramcast_make debug_dc "${make_args[@]}"
+	kosaio_ramcast_make debug_dc "${dc_args[@]}"
+
+	# The debug companion tracker needs a larger internal universe on PC
+	# (~320 KB on PC64). Match upstream's `./ramcast pc` default unless the
+	# user configured RAMCAST_INTERNAL_KB explicitly.
+	local pc_args=("${KOSAIO_TOOL_ARGS[@]}")
+	local arg
+	local has_internal_kb=0
+	for arg in "${pc_args[@]}"; do
+		[[ "$arg" == RAMCAST_INTERNAL_KB=* ]] && has_internal_kb=1
+	done
+	if [ "$has_internal_kb" -eq 0 ]; then
+		pc_args+=("RAMCAST_INTERNAL_KB=512")
+	fi
+
+	log_info --draw-line "Building ramcast (Linux 64-bit + 32-bit for PC debugging)..."
+
+	kosaio_ramcast_make debug_pc debug_pc32 "${pc_args[@]}"
 }
 
 kosaio_tool_apply() {
 	local tool_dir
 	tool_dir=$(__get_tool_dir)
 	local lib="${tool_dir}/lib/libramcast_dc.a"
+	local data_dir="${KOSAIO_DIR}/data"
+	local pc_inc_dir="${data_dir}/include"
+	local pc_lib_dir64="${data_dir}/lib/ramcast/64"
+	local pc_lib_dir32="${data_dir}/lib/ramcast/32"
 
 	kosaio_ramcast_require_kos || return 1
 
@@ -157,23 +195,36 @@ kosaio_tool_apply() {
 
 	kosaio_ramcast_make install_dreamcast
 
+	log_info "Installing ramcast Linux libraries (64-bit + 32-bit)..."
+	kosaio_ramcast_make install_linux \
+		"INSTALL_PC_LIB_DIR=${pc_lib_dir64}" \
+		"INSTALL_PC_INC_DIR=${pc_inc_dir}"
+	kosaio_ramcast_make install_linux32 \
+		"INSTALL_PC_LIB_DIR=${pc_lib_dir32}" \
+		"INSTALL_PC_INC_DIR=${pc_inc_dir}"
+
 	kosaio_state_set container "$ID"
 
 	local location="${KOS_BASE}/sysroot/dreamcast"
 	[ -d "${KOS_BASE}/sysroot/dreamcast" ] || location="${KOS_BASE}/addons"
 
 	log_box --success "RAMCAST: INSTALLATION SUCCESSFUL" \
-		"Headers: ${C_CYAN}${location}/include/ramcast/${C_RESET}" \
-		"Library: ${C_CYAN}${location}/lib/libramcast_dc.a${C_RESET}" \
-		"Extras:  ${C_CYAN}libramcast_debug_dc.a${C_RESET} + ${C_CYAN}libramcast_wrap_dc.a${C_RESET}" \
+		"DC headers: ${C_CYAN}${location}/include/ramcast/${C_RESET}" \
+		"DC libs:    ${C_CYAN}${location}/lib/libramcast_dc.a${C_RESET} (+ wrap + debug)" \
+		"PC headers: ${C_CYAN}${pc_inc_dir}/ramcast/${C_RESET}" \
+		"PC 64 libs: ${C_CYAN}${pc_lib_dir64}/${C_RESET}" \
+		"PC 32 libs: ${C_CYAN}${pc_lib_dir32}/${C_RESET}" \
 		"" \
 		"${C_YELLOW}To use ramcast in your project:${C_RESET}" \
-		"  ${C_YELLOW}1.${C_RESET} Include ${C_CYAN}\$(KOSAIO_MK)/ramcast.mk${C_RESET} or add ramcast headers." \
-		"  ${C_YELLOW}2.${C_RESET} Link ${C_CYAN}-lramcast_dc${C_RESET} (and ${C_CYAN}-lsh4zam${C_RESET} when SH4ZAM is enabled)."
+		"  ${C_YELLOW}1.${C_RESET} Include ${C_CYAN}\$(KOSAIO_MK)/ramcast.mk${C_RESET} in your Makefile." \
+		"  ${C_YELLOW}2.${C_RESET} Use ${C_CYAN}RAMCAST_DC_*${C_RESET}, ${C_CYAN}RAMCAST_PC_*${C_RESET} or ${C_CYAN}RAMCAST_PC32_*${C_RESET} flags."
 }
 
 kosaio_tool_check_health() {
 	local lib wrap_lib debug_lib inc_dir
+	local pc64_lib pc64_wrap pc64_debug
+	local pc32_lib pc32_wrap pc32_debug
+	local pc_inc_dir="${KOSAIO_DIR}/data/include/ramcast"
 	local found=0
 	local missing=0
 	local items=()
@@ -218,7 +269,37 @@ kosaio_tool_check_health() {
 	if [ -n "$inc_dir" ]; then
 		items+=("${C_GREEN}✓${C_RESET} $inc_dir")
 	else
-		items+=("${C_RED}✗${C_RESET} ramcast headers missing")
+		items+=("${C_RED}✗${C_RESET} ramcast DC headers missing")
+		missing=1
+	fi
+
+	pc64_lib="${KOSAIO_DIR}/data/lib/ramcast/64/libramcast_pc.a"
+	pc64_wrap="${KOSAIO_DIR}/data/lib/ramcast/64/libramcast_wrap_pc.a"
+	pc64_debug="${KOSAIO_DIR}/data/lib/ramcast/64/libramcast_debug_pc.a"
+	pc32_lib="${KOSAIO_DIR}/data/lib/ramcast/32/libramcast_pc32.a"
+	pc32_wrap="${KOSAIO_DIR}/data/lib/ramcast/32/libramcast_wrap_pc32.a"
+	pc32_debug="${KOSAIO_DIR}/data/lib/ramcast/32/libramcast_debug_pc32.a"
+
+	if [ -f "$pc64_lib" ] && [ -f "$pc64_wrap" ] && [ -f "$pc64_debug" ]; then
+		found=1
+		items+=("${C_GREEN}✓${C_RESET} ${KOSAIO_DIR}/data/lib/ramcast/64 (pc + wrap + debug)")
+	else
+		items+=("${C_RED}✗${C_RESET} PC 64-bit libs missing in ${KOSAIO_DIR}/data/lib/ramcast/64")
+		missing=1
+	fi
+
+	if [ -f "$pc32_lib" ] && [ -f "$pc32_wrap" ] && [ -f "$pc32_debug" ]; then
+		found=1
+		items+=("${C_GREEN}✓${C_RESET} ${KOSAIO_DIR}/data/lib/ramcast/32 (pc32 + wrap + debug)")
+	else
+		items+=("${C_RED}✗${C_RESET} PC 32-bit libs missing in ${KOSAIO_DIR}/data/lib/ramcast/32")
+		missing=1
+	fi
+
+	if [ -d "$pc_inc_dir" ]; then
+		items+=("${C_GREEN}✓${C_RESET} $pc_inc_dir")
+	else
+		items+=("${C_RED}✗${C_RESET} ramcast PC headers missing")
 		missing=1
 	fi
 
@@ -283,6 +364,8 @@ kosaio_tool_uninstall() {
 			"${KOS_BASE}/sysroot/dreamcast/include/ramcast" \
 			"${KOS_BASE}/addons/include/ramcast"
 	fi
+
+	rm -rf "${KOSAIO_DIR}/data/lib/ramcast" "${KOSAIO_DIR}/data/include/ramcast"
 
 	rm -rf "$tool_dir"
 	kosaio_state_unset container "$ID"
